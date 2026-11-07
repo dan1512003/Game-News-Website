@@ -1,7 +1,55 @@
-@if (article(); as article) {
+
+
+@if (pageLoading() || (!article() && !articleError)) {
+  <main
+    class="article-page-state article-loading-state"
+    role="status"
+    aria-live="polite"
+  >
+    <div class="article-state-spinner"></div>
+
+    <h2>Đang tải bài viết</h2>
+
+    <p>Vui lòng chờ trong giây lát...</p>
+  </main>
+}
+
+
+
+@else if (pageError(); as error) {
+  <main
+    class="article-page-state article-error-state"
+    role="alert"
+    aria-live="assertive"
+  >
+    <div class="article-state-icon">
+      !
+    </div>
+
+    <div class="article-state-code">
+      {{ error.status ?? 'ERROR' }}
+    </div>
+
+    <h2>Không thể tải bài viết</h2>
+
+    <p>{{ error.message }}</p>
+
+    <a routerLink="/" class="article-state-home">
+      Về Trang Chủ
+    </a>
+  </main>
+}
+
+
+
+@else if (article(); as article) {
   <main class="article-page">
+
+    <!-- BREADCRUMB -->
+
     <nav class="breadcrumb">
       <a routerLink="/">Trang chủ</a>
+
       <span>/</span>
 
       <a [routerLink]="getCategoryUrl(article.category)">
@@ -16,29 +64,35 @@
     </nav>
 
     <div class="article-layout">
+
+      <!-- =====================================================
+           ARTICLE MAIN
+      ====================================================== -->
+
       <article class="article-main">
+
+        <!-- ARTICLE HEADER -->
+
         <header class="article-header">
+
           <div class="article-category-row">
             <span class="category-badge">
               {{ article.category }}
             </span>
-
-            <!-- @if (article.hot) {
-              <span class="hot">
-                <span class="hot-dot"></span>
-                HOT
-              </span>
-            } -->
           </div>
 
-          <h1>{{ article.title }}</h1>
+          <h1>
+            {{ article.title }}
+          </h1>
 
           <p class="article-excerpt">
             {{ article.excerpt }}
           </p>
 
           <div class="article-meta">
+
             <div class="author-meta">
+
               <div
                 class="avatar avatar-small"
                 [style.background]="article.author ? '#ff5c00' : '#555'"
@@ -55,11 +109,13 @@
                   {{ articleAuthorRole }}
                 </p>
               </div>
+
             </div>
 
             <div class="meta-divider"></div>
 
             <div class="meta-info">
+
               <span>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <rect width="18" height="18" x="3" y="4" rx="2"></rect>
@@ -88,26 +144,46 @@
 
                 {{ article.views || '—' }}
               </span>
+
             </div>
 
             <div class="share-buttons">
-              <button type="button" (click)="share('Twitter')">
+
+              <button
+                type="button"
+                (click)="share('Twitter')"
+              >
                 Twitter
               </button>
 
-              <button type="button" (click)="share('Facebook')">
+              <button
+                type="button"
+                (click)="share('Facebook')"
+              >
                 Facebook
               </button>
 
-              <button type="button" (click)="share('Copy')">
+              <button
+                type="button"
+                (click)="share('Copy')"
+              >
                 Copy
               </button>
+
             </div>
+
           </div>
+
         </header>
 
+        <!-- HERO IMAGE -->
+
         <div class="hero-image">
-          <img [src]="article.image" [alt]="article.title">
+
+          <img
+            [src]="article.image"
+            [alt]="article.title"
+          >
 
           @if (article.score !== null && article.score !== undefined) {
             <div class="score">
@@ -115,50 +191,128 @@
               <span>/10</span>
             </div>
           }
+
         </div>
+
+        <!-- =====================================================
+             ARTICLE CONTENT
+        ====================================================== -->
 
         <div class="article-content">
+
           @for (block of article.contentBlocks; track block.id) {
-            <div class="article-content-block" [attr.data-block-type]="block.type">
+
+            <div
+              class="article-content-block"
+              [attr.data-block-type]="block.type"
+            >
+
               @if (block.type === 'paragraph') {
-                <div class="content-paragraph" [innerHTML]="block.content"></div>
-              } @else if (block.type === 'heading1') {
-                <h1 [innerHTML]="block.content"></h1>
-              } @else if (block.type === 'heading2') {
-                <h2 [innerHTML]="block.content"></h2>
-              } @else if (block.type === 'quote') {
-                <blockquote class="article-quote" [innerHTML]="block.content"></blockquote>
-              } @else if (block.type === 'image') {
-                <figure class="article-content-image">
-                  <img [src]="resolveImageUrl(block.content)" [alt]="article.title" loading="lazy">
-                </figure>
-              } @else if (block.type === 'video') {
-                <p class="article-video-link">
-                  <a [href]="resolveImageUrl(block.content)" target="_blank" rel="noopener noreferrer">Xem video</a>
-                </p>
+
+                <div
+                  class="content-paragraph"
+                  [innerHTML]="block.content"
+                ></div>
+
               }
+
+              @else if (block.type === 'heading1') {
+
+                <h1 [innerHTML]="block.content"></h1>
+
+              }
+
+              @else if (block.type === 'heading2') {
+
+                <h2 [innerHTML]="block.content"></h2>
+
+              }
+
+              @else if (block.type === 'quote') {
+
+                <blockquote
+                  class="article-quote"
+                  [innerHTML]="block.content"
+                ></blockquote>
+
+              }
+
+              @else if (block.type === 'image') {
+
+                <figure class="article-content-image">
+
+                  <img
+                    [src]="resolveImageUrl(block.content)"
+                    [alt]="article.title"
+                    loading="lazy"
+                  >
+
+                </figure>
+
+              }
+
+              @else if (block.type === 'video') {
+
+                <p class="article-video-link">
+                  <a
+                    [href]="resolveImageUrl(block.content)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Xem video
+                  </a>
+                </p>
+
+              }
+
             </div>
+
           }
+
         </div>
 
+        <!-- TAGS -->
+
         @if (article.tags.length > 0) {
+
           <div class="tags">
-            <span class="tags-label">Tags:</span>
+
+            <span class="tags-label">
+              Tags:
+            </span>
+
             @for (tag of article.tags; track tag.id) {
-              <span class="tag">#{{ tag.name }}</span>
+
+              <span class="tag">
+                #{{ tag.name }}
+              </span>
+
             }
+
           </div>
+
         }
 
+        <!-- AUTHOR BOX -->
+
         <div class="author-box">
+
           <div class="avatar avatar-large">
             {{ getAvatarLetter(article.author) }}
           </div>
 
           <div class="author-box-content">
+
             <div class="author-box-title">
-              <strong>{{ article.author }}</strong>
-              <span>{{ articleAuthorRole }}</span>
+
+              <strong>
+                {{ article.author }}
+              </strong>
+
+              <span>
+                {{ articleAuthorRole }}
+              </span>
+
             </div>
 
             <p>
@@ -172,24 +326,38 @@
               <a href="#">Twitter</a>
               <a href="#">Facebook</a>
             </div>
+
           </div>
+
         </div>
 
-        <!-- =================================================
+        <!-- =====================================================
              COMMENTS
-        ================================================== -->
+        ====================================================== -->
 
-        <section id="comments" class="comments-section">
+        <section
+          id="comments"
+          class="comments-section"
+        >
+
+          <!-- COMMENTS HEADER -->
+
           <div class="comments-header">
+
             <h2>
               <span></span>
+
               Bình Luận
-              <b>({{ comments.length }})</b>
+
+              <b>
+                ({{ comments.length }})
+              </b>
             </h2>
 
             <div class="comments-line"></div>
 
             <div class="sort-buttons">
+
               <button
                 type="button"
                 [class.active]="sortBy === 'newest'"
@@ -205,29 +373,59 @@
               >
                 Nổi bật
               </button>
+
             </div>
+
           </div>
 
+          <!-- COMMENT FORM -->
+
           @if (user) {
+
             <div class="comment-form">
-              <h3>Để lại bình luận</h3>
+
+              <h3>
+                Để lại bình luận
+              </h3>
+
               <div class="commenting-as">
-                Đang bình luận với tư cách <strong>{{ user.username }}</strong>
-                <span class="comment-role-label">{{ currentUserRoleLabel }}</span>
+
+                Đang bình luận với tư cách
+
+                <strong>
+                  {{ user.username }}
+                </strong>
+
+                <span class="comment-role-label">
+                  {{ currentUserRoleLabel }}
+                </span>
+
               </div>
+
               <textarea
                 rows="4"
                 [(ngModel)]="newComment"
                 placeholder="Chia sẻ suy nghĩ của bạn về bài viết..."
               ></textarea>
+
               @if (commentError) {
-                <p class="comment-feedback comment-feedback-error">{{ commentError }}</p>
+                <p class="comment-feedback comment-feedback-error">
+                  {{ commentError }}
+                </p>
               }
+
               @if (commentSuccessMessage) {
-                <p class="comment-feedback comment-feedback-success">{{ commentSuccessMessage }}</p>
+                <p class="comment-feedback comment-feedback-success">
+                  {{ commentSuccessMessage }}
+                </p>
               }
+
               <div class="form-footer">
-                <p>* Bình luận sẽ được kiểm duyệt trước khi hiển thị</p>
+
+                <p>
+                  * Bình luận sẽ được kiểm duyệt trước khi hiển thị
+                </p>
+
                 <button
                   type="button"
                   [disabled]="!newComment.trim() || isCommentSubmitting"
@@ -235,26 +433,62 @@
                 >
                   {{ isCommentSubmitting ? 'Đang gửi...' : 'Gửi Bình Luận' }}
                 </button>
+
               </div>
+
             </div>
-          } @else {
-            <div class="login-required">
-              <div class="login-required-icon">!</div>
-              <div class="login-required-content">
-                <h3>Bạn cần đăng nhập để bình luận</h3>
-                <p>Bạn vẫn có thể đọc toàn bộ bình luận. Hãy đăng nhập để gửi bình luận, trả lời và thích bình luận.</p>
-                <button type="button" (click)="goToLogin()">Đăng nhập ngay</button>
-              </div>
-            </div>
-          }
-          @if (commentError && !user) {
-            <p class="comment-feedback comment-feedback-error">{{ commentError }}</p>
+
           }
 
+          @else {
+
+            <div class="login-required">
+
+              <div class="login-required-icon">
+                !
+              </div>
+
+              <div class="login-required-content">
+
+                <h3>
+                  Bạn cần đăng nhập để bình luận
+                </h3>
+
+                <p>
+                  Bạn vẫn có thể đọc toàn bộ bình luận.
+                  Hãy đăng nhập để gửi bình luận, trả lời
+                  và thích bình luận.
+                </p>
+
+                <button
+                  type="button"
+                  (click)="goToLogin()"
+                >
+                  Đăng nhập ngay
+                </button>
+
+              </div>
+
+            </div>
+
+          }
+
+          @if (commentError && !user) {
+            <p class="comment-feedback comment-feedback-error">
+              {{ commentError }}
+            </p>
+          }
+
+          <!-- COMMENT LIST -->
+
           <div class="comment-list">
+
             @for (comment of visibleComments; track comment.id) {
+
               <div class="comment-card">
+
                 <div class="comment-item">
+
                   <div
                     class="avatar comment-avatar"
                     [style.background]="comment.avatarColor"
@@ -263,14 +497,28 @@
                   </div>
 
                   <div class="comment-content">
+
                     <div class="comment-name-row">
-                      <strong>{{ comment.name }}</strong>
+
+                      <strong>
+                        {{ comment.name }}
+                      </strong>
 
                       @if (getCommentRoleLabel(comment); as roleLabel) {
-                        <span class="author-label" [class.admin-label]="roleLabel === 'Quản trị viên'">{{ roleLabel }}</span>
+
+                        <span
+                          class="author-label"
+                          [class.admin-label]="roleLabel === 'Quản trị viên'"
+                        >
+                          {{ roleLabel }}
+                        </span>
+
                       }
 
-                      <small>{{ comment.time }}</small>
+                      <small>
+                        {{ comment.time }}
+                      </small>
+
                     </div>
 
                     <p class="comment-text">
@@ -278,36 +526,46 @@
                     </p>
 
                     @if (isLongComment(comment)) {
+
                       <button
                         type="button"
                         class="show-more"
                         (click)="toggleCommentContent(comment.id)"
                       >
+
                         @if (expandedComments[comment.id]) {
                           Thu gọn nội dung
                         } @else {
                           Xem thêm
                         }
+
                       </button>
+
                     }
 
+                    <!-- COMMENT ACTIONS -->
+
                     <div class="comment-actions">
+
                       <button
                         type="button"
                         [class.liked]="comment.liked"
                         (click)="likeComment(comment.id)"
                       >
+
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                           <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path>
                         </svg>
 
                         {{ comment.likes }}
+
                       </button>
 
                       <button
                         type="button"
                         (click)="toggleReply(comment.id)"
                       >
+
                         <svg viewBox="0 0 24 24" aria-hidden="true">
                           <path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"></path>
                         </svg>
@@ -317,11 +575,17 @@
                         } @else {
                           Trả lời
                         }
+
                       </button>
+
                     </div>
 
+                    <!-- REPLY FORM -->
+
                     @if (replyOpen[comment.id]) {
+
                       <div class="reply-form">
+
                         <input
                           type="text"
                           [(ngModel)]="replyTexts[comment.id]"
@@ -335,17 +599,25 @@
                         >
                           Gửi
                         </button>
+
                       </div>
+
                     }
+
                   </div>
+
                 </div>
 
+                <!-- REPLIES TOGGLE -->
+
                 @if (countReplies(comment) > 0 && shouldCollapseReplies(comment)) {
+
                   <button
                     type="button"
                     class="replies-toggle"
                     (click)="toggleReplies(comment.rootId)"
                   >
+
                     <span></span>
 
                     @if (shouldShowReplies(comment)) {
@@ -353,13 +625,21 @@
                     } @else {
                       Xem {{ countReplies(comment) }} phản hồi
                     }
+
                   </button>
+
                 }
 
+                <!-- REPLIES -->
+
                 @if (shouldShowReplies(comment) && countReplies(comment) > 0) {
+
                   <div class="replies">
+
                     @for (reply of getReplies(comment.rootId); track reply.id) {
+
                       <div class="reply-item">
+
                         <div
                           class="avatar reply-avatar"
                           [style.background]="reply.avatarColor"
@@ -368,57 +648,85 @@
                         </div>
 
                         <div class="reply-content">
+
                           <div class="comment-name-row">
-                            <strong>{{ reply.name }}</strong>
+
+                            <strong>
+                              {{ reply.name }}
+                            </strong>
 
                             @if (getCommentRoleLabel(reply); as roleLabel) {
-                              <span class="author-label" [class.admin-label]="roleLabel === 'Quản trị viên'">{{ roleLabel }}</span>
+
+                              <span
+                                class="author-label"
+                                [class.admin-label]="roleLabel === 'Quản trị viên'"
+                              >
+                                {{ roleLabel }}
+                              </span>
+
                             }
 
-                            <small>{{ reply.time }}</small>
+                            <small>
+                              {{ reply.time }}
+                            </small>
+
                           </div>
 
                           <p class="comment-text">
+
                             @if (shouldShowReplyMention(reply)) {
+
                               <span class="reply-to">
                                 @{{ getParentName(reply) }}
                               </span>
+
                             }
 
                             {{ getVisibleCommentContent(reply) }}
+
                           </p>
 
                           @if (isLongComment(reply)) {
+
                             <button
                               type="button"
                               class="show-more"
                               (click)="toggleCommentContent(reply.id)"
                             >
+
                               @if (expandedComments[reply.id]) {
                                 Thu gọn nội dung
                               } @else {
                                 Xem thêm
                               }
+
                             </button>
+
                           }
 
+                          <!-- REPLY ACTIONS -->
+
                           <div class="comment-actions">
+
                             <button
                               type="button"
                               [class.liked]="reply.liked"
                               (click)="likeComment(reply.id)"
                             >
+
                               <svg viewBox="0 0 24 24" aria-hidden="true">
                                 <path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path>
                               </svg>
 
                               {{ reply.likes }}
+
                             </button>
 
                             <button
                               type="button"
                               (click)="toggleReply(reply.id)"
                             >
+
                               <svg viewBox="0 0 24 24" aria-hidden="true">
                                 <path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"></path>
                               </svg>
@@ -428,12 +736,18 @@
                               } @else {
                                 Trả lời
                               }
+
                             </button>
+
                           </div>
 
+                          <!-- REPLY TO REPLY FORM -->
+
                           @if (replyOpen[reply.id]) {
+
                             <div class="reply-form">
-<input
+
+                              <input
                                 type="text"
                                 [(ngModel)]="replyTexts[reply.id]"
                                 [placeholder]="'Trả lời @' + reply.name + '...'"
@@ -446,20 +760,35 @@
                               >
                                 Gửi
                               </button>
+
                             </div>
+
                           }
+
                         </div>
+
                       </div>
+
                     }
+
                   </div>
+
                 }
+
               </div>
+
             }
+
           </div>
 
+          <!-- COMMENT PAGINATION -->
+
           @if (sortedComments.length > 2) {
+
             <div class="comment-pagination">
+
               @if (visibleCommentCount < sortedComments.length) {
+
                 <button
                   type="button"
                   class="comment-pagination-btn"
@@ -467,7 +796,9 @@
                 >
                   Xem thêm
                 </button>
+
               } @else {
+
                 <button
                   type="button"
                   class="comment-pagination-btn"
@@ -475,124 +806,184 @@
                 >
                   Thu gọn
                 </button>
+
               }
+
             </div>
+
           }
 
+          <!-- EMPTY COMMENTS -->
+
           @if (comments.length === 0) {
+
             <div class="comments-empty">
               Chưa có bình luận.
               Hãy là người đầu tiên!
             </div>
+
           }
+
         </section>
+
       </article>
 
       <!-- =====================================================
            SIDEBAR
       ====================================================== -->
 
-   @if (paginatedRelatedArticles.length > 0) {
-  <aside class="sidebar">
-    <div class="sidebar-sticky">
+      @if (paginatedRelatedArticles.length > 0) {
 
-      <section class="sidebar-box">
-        <div class="sidebar-title">
-          <span></span>
-          Có Thể Bạn Quan Tâm
-        </div>
+        <aside class="sidebar">
 
-        <div class="related-list">
-          @for (item of paginatedRelatedArticles; track item.id) {
-            <a
-              class="related-item"
-              [routerLink]="['/bai-viet', item.id]"
-            >
-              <div class="related-image">
-                <img [src]="item.image" [alt]="item.title">
+          <div class="sidebar-sticky">
+
+            <section class="sidebar-box">
+
+              <div class="sidebar-title">
+                <span></span>
+                Có Thể Bạn Quan Tâm
               </div>
 
-              <div class="related-content">
-                <p>{{ item.title }}</p>
+              <div class="related-list">
 
-                <div>
-                  <span class="mini-category">
-                    {{ item.category }}
-                  </span>
+                @for (item of paginatedRelatedArticles; track item.id) {
 
-                  <small>{{ item.date }}</small>
-                </div>
+                  <a
+                    class="related-item"
+                    [routerLink]="['/bai-viet', item.id]"
+                  >
+
+                    <div class="related-image">
+
+                      <img
+                        [src]="item.image"
+                        [alt]="item.title"
+                        loading="lazy"
+                      >
+
+                    </div>
+
+                    <div class="related-content">
+
+                      <p>
+                        {{ item.title }}
+                      </p>
+
+                      <div>
+
+                        <span class="mini-category">
+                          {{ item.category }}
+                        </span>
+
+                        <small>
+                          {{ item.date }}
+                        </small>
+
+                      </div>
+
+                    </div>
+
+                  </a>
+
+                }
+
               </div>
-            </a>
-          }
-        </div>
 
-        @if (relatedTotalPages > 1) {
-          <nav
-            class="related-pagination"
-            aria-label="Phân trang bài viết liên quan"
-          >
-            <button
-              type="button"
-              class="related-page-arrow"
-              [disabled]="relatedCurrentPage === 1"
-              (click)="previousRelatedPage()"
-              aria-label="Trang trước"
-              title="Trang trước"
-            >
-              ‹
-            </button>
+              <!-- RELATED PAGINATION -->
 
-            <div class="related-page-numbers">
-              @for (page of relatedPaginationItems; track $index) {
-                @if (page === 'dots') {
-                  <span class="related-page-dots">...</span>
-                } @else {
+              @if (relatedTotalPages > 1) {
+
+                <nav
+                  class="related-pagination"
+                  aria-label="Phân trang bài viết liên quan"
+                >
+
                   <button
                     type="button"
-                    class="related-page-number"
-                    [class.active]="relatedCurrentPage === page"
-                    [attr.aria-current]="relatedCurrentPage === page ? 'page' : null"
-                    (click)="goToRelatedPage(page)"
+                    class="related-page-arrow"
+                    [disabled]="relatedCurrentPage === 1"
+                    (click)="previousRelatedPage()"
+                    aria-label="Trang trước"
+                    title="Trang trước"
                   >
-                    {{ page }}
+                    ‹
                   </button>
-                }
+
+                  <div class="related-page-numbers">
+
+                    @for (page of relatedPaginationItems; track $index) {
+
+                      @if (page === 'dots') {
+
+                        <span class="related-page-dots">
+                          ...
+                        </span>
+
+                      } @else {
+
+                        <button
+                          type="button"
+                          class="related-page-number"
+                          [class.active]="relatedCurrentPage === page"
+                          [attr.aria-current]="relatedCurrentPage === page ? 'page' : null"
+                          (click)="goToRelatedPage(page)"
+                        >
+                          {{ page }}
+                        </button>
+
+                      }
+
+                    }
+
+                  </div>
+
+                  <button
+                    type="button"
+                    class="related-page-arrow"
+                    [disabled]="relatedCurrentPage === relatedTotalPages"
+                    (click)="nextRelatedPage()"
+                    aria-label="Trang tiếp"
+                    title="Trang tiếp"
+                  >
+                    ›
+                  </button>
+
+                </nav>
+
               }
-            </div>
 
-            <button
-              type="button"
-              class="related-page-arrow"
-              [disabled]="relatedCurrentPage === relatedTotalPages"
-              (click)="nextRelatedPage()"
-              aria-label="Trang tiếp"
-              title="Trang tiếp"
-            >
-              ›
-            </button>
-          </nav>
-        }
-      </section>
+            </section>
+
+          </div>
+
+        </aside>
+
+      }
 
     </div>
-  </aside>
-}
-    </div>
+
   </main>
 }
 
-@if (!article() && isArticleLoading) {
-  <main class="not-found article-loading">
-    <span>...</span>
-    <p>Đang tải bài viết...</p>
-  </main>
-}
 
-@if (!article() && !isArticleLoading) {
-  <main class="not-found">
-    <span>404</span>
-    <p>{{ articleError || 'Bài viết không tồn tại hoặc đã bị xóa.' }}</p>
-    <a routerLink="/">Về Trang Chủ</a>
+
+@else {
+  <main class="article-page-state article-not-found">
+
+    <div class="article-not-found-code">
+      404
+    </div>
+
+    <h2>Không tìm thấy bài viết</h2>
+
+    <p>
+      {{ articleError || 'Bài viết không tồn tại hoặc đã bị xóa.' }}
+    </p>
+
+    <a routerLink="/" class="article-state-home">
+      Về Trang Chủ
+    </a>
+
   </main>
 }

@@ -7,7 +7,70 @@
   color: #c8c0b8;
   box-sizing: border-box;
 }
+/* TOAST CONTAINER */
+.toast-container {
+  position: fixed;
+  top: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 99999;
+ min-width: 250px;
+  width: max-content;
+ 
+  pointer-events: none;
+  animation: toastSlideIn 0.3s ease;
+}
 
+
+.toast-message {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px;
+  background: #151515;
+  border-radius: 10px;
+  color: #f0ede8;
+  font-size: 14px;
+  font-weight: 500;
+
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+}
+
+/* ICON */
+.toast-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+
+  border-radius: 50%;
+  background: rgba(34, 197, 94, 0.15);
+  color: #22c55e;
+
+  font-weight: 700;
+}
+
+
+.toast-text {
+   color: #22c55e;
+  overflow-wrap: anywhere;
+}
+
+/* ANIMATION */
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -15px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
 /* =====================================================
    PAGE STATE: LOADING / ERROR
 ===================================================== */
@@ -837,7 +900,46 @@
     padding: 0 12px;
   }
 }
+/* =========================================================
+   FORBIDDEN MODAL CLOSE BUTTON
+   ========================================================= */
 
+.error-modal-close {
+  min-width: 110px;
+
+  margin-top: 24px;
+  padding: 10px 24px;
+
+  border: 1px solid rgba(239, 68, 68, 0.4);
+
+  background: rgba(239, 68, 68, 0.1);
+  color: #f87171;
+
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+
+  cursor: pointer;
+
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.error-modal-close:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: white;
+}
+
+.error-modal-close:focus-visible {
+  outline: 2px solid #ef4444;
+  outline-offset: 3px;
+}
 @media (max-width: 480px) {
   .header-actions {
     flex-direction: column;

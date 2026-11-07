@@ -1,98 +1,124 @@
+@if (pageLoading()) {
+  <div
+    class="full-page-state"
+    role="status"
+    aria-live="polite"
+  >
+    <div class="loading-spinner"></div>
 
-<section class="hero-section">
-  @if (heroArticle(); as article) {
-    <div class="hero-grid">
-      <a
-        class="hero-main"
-        [routerLink]="['/bai-viet', article.newsId]"
-      >
-        <div class="hero-image">
-          <img
-            [src]="getThumbnailUrl(article.thumbnail)"
-            [alt]="article.title"
-         
-          >
-        </div>
+    <h3>Đang tải dữ liệu</h3>
 
-        <div class="hero-overlay"></div>
-        <div class="hero-overlay-right"></div>
-
-        <div class="hero-badges">
-          <span class="category-badge">
-            {{ getCategory(article) }}
-          </span>
-        </div>
-
-        <div class="hero-content">
-          <h1>{{ article.title }}</h1>
-          <p>{{ article.summary || '' }}</p>
-
-          <div class="hero-meta">
-            <span class="hero-author">
-              {{ getAuthor(article) }}
-            </span>
-            <span>—</span>
-            <span>{{ getDate(article.publishedAt) }}</span>
-          </div>
-        </div>
-      </a>
-
-      <div class="secondary-featured">
-        @for (featured of secondaryFeatured(); track featured.newsId) {
-          <a
-            class="secondary-card"
-            [routerLink]="['/bai-viet', featured.newsId]"
-          >
-            <div class="secondary-image">
-              <img
-                [src]="getThumbnailUrl(featured.thumbnail)"
-                [alt]="featured.title"
-          
-              >
-            </div>
-
-            <div class="secondary-overlay"></div>
-
-            <span class="category-badge secondary-category">
-              {{ getCategory(featured) }}
-            </span>
-
-            <div class="secondary-content">
-              <h3>{{ featured.title }}</h3>
-              <span>{{ getDate(featured.publishedAt) }}</span>
-            </div>
-          </a>
-        }
-      </div>
-    </div>
-  } @else if (listingLoading()) {
-    <p class="home-loading">Đang tải tin nổi bật...</p>
-  }
-</section>
-
-<section class="latest-header">
-  <div class="latest-title">
-    <span></span>
-    <h2>Tin Mới Nhất</h2>
+    <p>Vui lòng chờ trong giây lát...</p>
   </div>
+} @else if (pageError(); as error) {
+  <div
+    class="full-page-state error-state"
+    role="alert"
+    aria-live="assertive"
+  >
+    <div class="state-icon error-icon">!</div>
 
-  <div class="latest-line"></div>
+    <div class="state-code">
+      {{ error.status ?? 'ERROR' }}
+    </div>
 
-  <time>{{ getToday() }}</time>
-</section>
+    <h3>Không thể tải dữ liệu</h3>
 
-<main class="home-main">
-  <div class="home-grid">
-    <section class="news-column">
-      @if (error()) {
-        <p class="home-error" role="alert">
-          {{ error() }}
-        </p>
-      }
+    <p>{{ error.message }}</p>
+  </div>
+} @else {
+  <section class="hero-section">
+    @if (heroArticle(); as article) {
+      <div class="hero-grid">
+        <a
+          class="hero-main"
+          [routerLink]="['/bai-viet', article.newsId]"
+        >
+          <div class="hero-image">
+            <img
+              [src]="getThumbnailUrl(article.thumbnail)"
+              [alt]="article.title"
+            >
+          </div>
 
-      @if (listingLoading() && news().length === 0) {
-        <p class="home-loading">Đang tải tin tức...</p>
-      } @else {
+          <div class="hero-overlay"></div>
+          <div class="hero-overlay-right"></div>
+
+          <div class="hero-badges">
+            <span class="category-badge">
+              {{ getCategory(article) }}
+            </span>
+          </div>
+
+          <div class="hero-content">
+            <h1>{{ article.title }}</h1>
+
+            <p>{{ article.summary || '' }}</p>
+
+            <div class="hero-meta">
+              <span class="hero-author">
+                {{ getAuthor(article) }}
+              </span>
+
+              <span>—</span>
+
+              <span>
+                {{ getDate(article.publishedAt) }}
+              </span>
+            </div>
+          </div>
+        </a>
+
+        <div class="secondary-featured">
+          @for (
+            featured of secondaryFeatured();
+            track featured.newsId
+          ) {
+            <a
+              class="secondary-card"
+              [routerLink]="['/bai-viet', featured.newsId]"
+            >
+              <div class="secondary-image">
+                <img
+                  [src]="getThumbnailUrl(featured.thumbnail)"
+                  [alt]="featured.title"
+                >
+              </div>
+
+              <div class="secondary-overlay"></div>
+
+              <span class="category-badge secondary-category">
+                {{ getCategory(featured) }}
+              </span>
+
+              <div class="secondary-content">
+                <h3>{{ featured.title }}</h3>
+
+                <span>
+                  {{ getDate(featured.publishedAt) }}
+                </span>
+              </div>
+            </a>
+          }
+        </div>
+      </div>
+    }
+  </section>
+
+  <section class="latest-header">
+    <div class="latest-title">
+      <span></span>
+      <h2>Tin Mới Nhất</h2>
+    </div>
+
+    <div class="latest-line"></div>
+
+    <time>{{ getToday() }}</time>
+  </section>
+
+  <main class="home-main">
+    <div class="home-grid">
+      <section class="news-column">
         <div class="news-grid">
           @for (article of news(); track article.newsId) {
             <a
@@ -103,7 +129,6 @@
                 <img
                   [src]="getThumbnailUrl(article.thumbnail)"
                   [alt]="article.title"
-             
                 >
 
                 <span class="news-category">
@@ -114,142 +139,170 @@
               <div class="news-content">
                 <div class="news-meta">
                   <span>{{ getCategory(article) }}</span>
-                  <span>{{ getDate(article.publishedAt) }}</span>
+
+                  <span>
+                    {{ getDate(article.publishedAt) }}
+                  </span>
                 </div>
 
                 <h3>{{ article.title }}</h3>
+
                 <p>{{ article.summary || '' }}</p>
 
                 <div class="news-footer">
                   <span>{{ getAuthor(article) }}</span>
-                  <span>{{ getViews(article.views) }} lượt xem</span>
+
+                  <span>
+                    {{ getViews(article.views) }} lượt xem
+                  </span>
                 </div>
               </div>
             </a>
           } @empty {
-            @if (!listingLoading()) {
-              <p>Chưa có bài viết nào.</p>
-            }
+            <p class="news-empty">
+              Chưa có bài viết nào.
+            </p>
           }
         </div>
-      }
 
-      @if (totalPages > 1) {
-        <nav class="pagination" aria-label="Phân trang">
-          <button
-            type="button"
-            class="pagination-arrow"
-            [disabled]="currentPage === 1 || listingLoading()"
-            (click)="previousPage()"
-            aria-label="Trang trước"
+        @if (totalPages > 1) {
+          <nav
+            class="pagination"
+            aria-label="Phân trang"
           >
-            ‹
-          </button>
+            <button
+              type="button"
+              class="pagination-arrow"
+              [disabled]="
+                currentPage === 1 ||
+                listingLoading()
+              "
+              (click)="previousPage()"
+              aria-label="Trang trước"
+            >
+              ‹
+            </button>
 
-          @for (item of paginationItems; track $index) {
-            @if (item === 'dots') {
-              <span class="pagination-dots" aria-hidden="true">
-                ...
-              </span>
-            } @else {
-              <button
-                type="button"
-                class="pagination-number"
-                [class.active]="item === currentPage"
-                [attr.aria-current]="item === currentPage ? 'page' : null"
-                [disabled]="listingLoading()"
-                (click)="goTo(item)"
-              >
-                {{ item }}
-              </button>
+            @for (
+              item of paginationItems;
+              track $index
+            ) {
+              @if (item === 'dots') {
+                <span
+                  class="pagination-dots"
+                  aria-hidden="true"
+                >
+                  ...
+                </span>
+              } @else {
+                <button
+                  type="button"
+                  class="pagination-number"
+                  [class.active]="item === currentPage"
+                  [attr.aria-current]="
+                    item === currentPage ? 'page' : null
+                  "
+                  [disabled]="listingLoading()"
+                  (click)="goTo(item)"
+                >
+                  {{ item }}
+                </button>
+              }
             }
-          }
 
-          <button
-            type="button"
-            class="pagination-arrow"
-            [disabled]="
-              currentPage === totalPages ||
-              totalPages === 0 ||
-              listingLoading()
-            "
-            (click)="nextPage()"
-            aria-label="Trang sau"
-          >
-            ›
-          </button>
-        </nav>
-      }
-
-      <section class="newsletter">
-        <div class="newsletter-content">
-          <span class="newsletter-label">
-            GAMEZONE NEWSLETTER
-          </span>
-
-          <h2>Nhận tin game mới nhất</h2>
-
-          <p>
-            Những tin tức gaming nổi bật sẽ được gửi
-            trực tiếp đến email của bạn.
-          </p>
-        </div>
-
-        <div class="newsletter-form">
-          <input
-            type="email"
-            placeholder="Email của bạn"
-          >
-
-          <button type="button">Đăng ký</button>
-        </div>
-      </section>
-    </section>
-
-    <aside class="trending-sidebar">
-      <div class="trending-sticky">
-        <div class="trending-title">
-          <span></span>
-          <h2>Đang Thịnh Hành</h2>
-        </div>
-
-        @if (trendingLoading()) {
-          <p class="home-loading">
-            Đang tải tin thịnh hành...
-          </p>
+            <button
+              type="button"
+              class="pagination-arrow"
+              [disabled]="
+                currentPage === totalPages ||
+                totalPages === 0 ||
+                listingLoading()
+              "
+              (click)="nextPage()"
+              aria-label="Trang sau"
+            >
+              ›
+            </button>
+          </nav>
         }
 
-        @if (trending().length > 0) {
-          <div class="trending-list">
-            @for (article of trending(); track article.newsId; let index = $index) {
-              <a
-                class="trending-item"
-                [routerLink]="['/bai-viet', article.newsId]"
-              >
-                <div class="trending-number">
-                  {{ index + 1 }}
-                </div>
+        <section class="newsletter">
+          <div class="newsletter-content">
+            <span class="newsletter-label">
+              GAMEZONE NEWSLETTER
+            </span>
 
-                <div class="trending-image">
-                  <img
-                    [src]="getThumbnailUrl(article.thumbnail)"
-                    [alt]="article.title"
-             
-                  >
-                </div>
+            <h2>Nhận tin game mới nhất</h2>
 
-                <div class="trending-content">
-                  <span>{{ getCategory(article) }}</span>
-                  <h3>{{ article.title }}</h3>
-                  <small>
-                    {{ getViews(article.views) }} lượt xem
-                  </small>
-                </div>
-              </a>
-            }
+            <p>
+              Những tin tức gaming nổi bật sẽ được gửi
+              trực tiếp đến email của bạn.
+            </p>
           </div>
-        }
-      </div>
-    </aside>
-  </div>
-</main>
+
+          <div class="newsletter-form">
+            <input
+              type="email"
+              placeholder="Email của bạn"
+            >
+
+            <button type="button">
+              Đăng ký
+            </button>
+          </div>
+        </section>
+      </section>
+
+      <aside class="trending-sidebar">
+        <div class="trending-sticky">
+          <div class="trending-title">
+            <span></span>
+            <h2>Đang Thịnh Hành</h2>
+          </div>
+
+          @if (trending().length > 0) {
+            <div class="trending-list">
+              @for (
+                article of trending();
+                track article.newsId;
+                let index = $index
+              ) {
+                <a
+                  class="trending-item"
+                  [routerLink]="['/bai-viet', article.newsId]"
+                >
+                  <div class="trending-number">
+                    {{ index + 1 }}
+                  </div>
+
+                  <div class="trending-image">
+                    <img
+                      [src]="getThumbnailUrl(article.thumbnail)"
+                      [alt]="article.title"
+                    >
+                  </div>
+
+                  <div class="trending-content">
+                    <span>
+                      {{ getCategory(article) }}
+                    </span>
+
+                    <h3>{{ article.title }}</h3>
+
+                    <small>
+                      {{ getViews(article.views) }} lượt xem
+                    </small>
+                  </div>
+                </a>
+              }
+            </div>
+          } @else {
+            <p class="trending-empty">
+              Chưa có tin thịnh hành.
+            </p>
+          }
+        </div>
+      </aside>
+    </div>
+  </main>
+}

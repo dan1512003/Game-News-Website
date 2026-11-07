@@ -13,6 +13,7 @@ import {
   of,
   switchMap,
   exhaustMap,
+  delay,
 } from 'rxjs';
 
 import { HttpErrorResponse } from '@angular/common/http';
@@ -113,47 +114,50 @@ export class CategoryEffects {
   private readonly service = inject(CategoryService);
 
   // ===== Load categories =====
-  loadCategories$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(loadCategories),
-      switchMap(({ query }) =>
-        this.service.getAll(query).pipe(
-          map((result) =>
-            loadCategoriesSuccess({ result }),
-          ),
-          catchError((error: unknown) =>
-            of(
-              loadCategoriesFailure({
-                error: toApiError(error),
-              }),
-            ),
+loadCategories$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(loadCategories),
+    switchMap(({ query }) =>
+      this.service.getAll(query).pipe(
+        // Delay kết quả API 5 giây để test loading
+        delay(5000),
+        map((result) =>
+          loadCategoriesSuccess({ result }),
+        ),
+        catchError((error: unknown) =>
+          of(
+            loadCategoriesFailure({
+              error: toApiError(error),
+            }),
           ),
         ),
       ),
     ),
-  );
+  ),
+);
 
   // ===== Load category options =====
-  loadCategoryOptions$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(loadCategoryOptions),
-      switchMap(() =>
-        this.service.getOptions().pipe(
-          map((options) =>
-            loadCategoryOptionsSuccess({ options }),
-          ),
-          catchError((error: unknown) =>
-            of(
-              loadCategoryOptionsFailure({
-                error: toApiError(error),
-              }),
-            ),
+loadCategoryOptions$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(loadCategoryOptions),
+    switchMap(() =>
+      this.service.getOptions().pipe(
+        // Delay kết quả API 5 giây để test loading
+        delay(5000),
+        map((options) =>
+          loadCategoryOptionsSuccess({ options }),
+        ),
+        catchError((error: unknown) =>
+          of(
+            loadCategoryOptionsFailure({
+              error: toApiError(error),
+            }),
           ),
         ),
       ),
     ),
-  );
-
+  ),
+);
   // ===== Load category detail =====
   loadCategory$ = createEffect(() =>
     this.actions$.pipe(

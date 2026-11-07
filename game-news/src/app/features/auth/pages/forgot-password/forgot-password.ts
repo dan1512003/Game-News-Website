@@ -1,3 +1,4 @@
+
 import {
   Component,
   DestroyRef,
@@ -40,6 +41,15 @@ import {
   ApiErrorResponse,
 } from '../../../../shared/models/auth/auth.model';
 
+import {
+  ApiPageError,
+  getApiErrorStatus,
+  getApiErrorStatusName,
+  getApiErrorMessage,
+  isApiNetworkError,
+  toApiPageError,
+} from '../../../../shared/utils/api-error.util';
+
 
 // =====================================================
 // TYPES
@@ -52,9 +62,16 @@ type Step =
   | 'success';
 
 
+type ForgotField =
+  | 'email'
+  | 'otp'
+  | 'password'
+  | 'confirm';
+
+
 type PasswordErrors = Partial<
   Record<
-    'password' | 'confirm' | 'form',
+    'password' | 'confirm',
     string
   >
 >;
@@ -66,7 +83,6 @@ type PasswordErrors = Partial<
 
 @Component({
   selector: 'app-forgot-password',
-
   standalone: true,
 
   imports: [
@@ -76,7 +92,6 @@ type PasswordErrors = Partial<
   ],
 
   templateUrl: './forgot-password.html',
-
   styleUrl: './forgot-password.css',
 })
 export class ForgotPassword {
@@ -109,14 +124,6 @@ export class ForgotPassword {
 
   email = '';
 
-  /**
-   * Session ID của password reset flow.
-   *
-   * Backend tạo session mới khi request gửi OTP
-   * thành công.
-   *
-   * SessionId này được dùng để verify OTP.
-   */
   sessionId = '';
 
   code = '';
@@ -131,25 +138,23 @@ export class ForgotPassword {
 
 
   // =====================================================
-  // GENERAL ERROR
+  // API ERROR STATE
   // =====================================================
 
   error = '';
 
+  pageError: ApiPageError | null = null;
+
 
   // =====================================================
-  // PASSWORD ERRORS
+  // FIELD ERRORS
   // =====================================================
+
+  emailError = '';
+
+  codeError = '';
 
   passwordErrors: PasswordErrors = {};
-
-
-  // =====================================================
-  // VALIDATION
-  // =====================================================
-
-  private readonly EMAIL_PATTERN =
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 
   // =====================================================
@@ -181,7 +186,7 @@ export class ForgotPassword {
       )
       .subscribe(({ response }) => {
 
-        this.error = '';
+        this.clearLocalErrors();
 
         this.code = '';
 
@@ -189,24 +194,16 @@ export class ForgotPassword {
 
         this.confirm = '';
 
-        this.passwordErrors = {};
-
         this.showPassword = false;
 
         this.showConfirm = false;
 
-
-        // -----------------------------------------------
-        // SAVE SESSION ID
-        // -----------------------------------------------
+        // Lưu session ID từ backend.
 
         this.sessionId =
           response.data.sessionId;
 
-
-        // -----------------------------------------------
-        // GO TO OTP STEP
-        // -----------------------------------------------
+        // Chuyển sang bước nhập OTP.
 
         this.step = 'code';
       });
@@ -225,13 +222,12 @@ export class ForgotPassword {
       )
       .subscribe(({ error }) => {
 
-        this.error =
-          this.getErrorMessage(error);
+        this.handleApiError(error);
       });
 
 
     // ===================================================
-    // VERIFY PASSWORD RESET OTP SUCCESS
+    // VERIFY OTP SUCCESS
     // ===================================================
 
     this.actions$
@@ -243,15 +239,13 @@ export class ForgotPassword {
       )
       .subscribe(() => {
 
-        this.error = '';
+        this.clearLocalErrors();
 
         this.code = '';
 
         this.password = '';
 
         this.confirm = '';
-
-        this.passwordErrors = {};
 
         this.showPassword = false;
 
@@ -262,7 +256,7 @@ export class ForgotPassword {
 
 
     // ===================================================
-    // VERIFY PASSWORD RESET OTP FAILURE
+    // VERIFY OTP FAILURE
     // ===================================================
 
     this.actions$
@@ -274,8 +268,7 @@ export class ForgotPassword {
       )
       .subscribe(({ error }) => {
 
-        this.error =
-          this.getErrorMessage(error);
+        this.handleApiError(error);
       });
 
 
@@ -292,9 +285,7 @@ export class ForgotPassword {
       )
       .subscribe(() => {
 
-        this.error = '';
-
-        this.passwordErrors = {};
+        this.clearLocalErrors();
 
         this.password = '';
 
@@ -325,146 +316,321 @@ export class ForgotPassword {
       )
       .subscribe(({ error }) => {
 
-        const message =
-          this.getErrorMessage(error);
-
-        this.passwordErrors = {
-          ...this.passwordErrors,
-
-          form: message,
-        };
-
-        this.error = '';
+        this.handleApiError(error);
       });
   }
 
 
   // =====================================================
-  // PASSWORD VALIDATION
+  // CREATE PAGE ERROR
   // =====================================================
 
-  private getPasswordError(
-    password: string,
-  ): string {
+  private createPageError(
+    error: ApiErrorResponse,
+    message?: string,
+  ): ApiPageError {
 
-    if (!password) {
+    const pageError = toApiPageError(error);
 
-      return 'Vui lòng nhập mật khẩu mới.';
-    }
+    const status = getApiErrorStatus(error);
 
+    return {
+      ...pageError,
 
-    if (password.length < 8) {
+      status: status ?? pageError.status,
 
-      return 'Mật khẩu phải có ít nhất 8 ký tự.';
-    }
+      name: getApiErrorStatusName(
+        error,
+        status ?? undefined,
+      ),
 
-
-    if (!/[A-Z]/.test(password)) {
-
-      return 'Mật khẩu phải có ít nhất một chữ hoa.';
-    }
-
-
-    if (!/[a-z]/.test(password)) {
-
-      return 'Mật khẩu phải có ít nhất một chữ thường.';
-    }
-
-
-    if (!/\d/.test(password)) {
-
-      return 'Mật khẩu phải có ít nhất một chữ số.';
-    }
-
-
-    return '';
+      message:
+        message ||
+        getApiErrorMessage(error) ||
+        pageError.message,
+    };
   }
 
 
   // =====================================================
-  // BƯỚC 1
-  // REQUEST PASSWORD RESET
+  // CLEAR ERRORS
   // =====================================================
 
-  handleEmailSubmit(
-    event: Event,
-  ): void {
-
-    event.preventDefault();
-
-
-    // ---------------------------------------------------
-    // PREVENT DOUBLE SUBMIT
-    // ---------------------------------------------------
-
-    if (this.loading()) {
-
-      return;
-    }
-
-
-    // ---------------------------------------------------
-    // CLEAR ERROR
-    // ---------------------------------------------------
+  private clearLocalErrors(): void {
 
     this.error = '';
 
+    this.pageError = null;
 
-    // ---------------------------------------------------
-    // NORMALIZE EMAIL
-    // ---------------------------------------------------
+    this.emailError = '';
+
+    this.codeError = '';
+
+    this.passwordErrors = {};
+  }
+
+
+  // =====================================================
+  // CLEAR FIELD ERROR
+  // =====================================================
+
+  private clearFieldError(
+    field: ForgotField,
+  ): void {
+
+    switch (field) {
+
+      case 'email':
+
+        this.emailError = '';
+
+        break;
+
+
+      case 'otp':
+
+        this.codeError = '';
+
+        break;
+
+
+      case 'password':
+
+        this.passwordErrors = {
+          ...this.passwordErrors,
+          password: undefined,
+        };
+
+        break;
+
+
+      case 'confirm':
+
+        this.passwordErrors = {
+          ...this.passwordErrors,
+          confirm: undefined,
+        };
+
+        break;
+    }
+  }
+
+
+  // =====================================================
+  // CLEAR API ERRORS
+  // =====================================================
+
+  clearApiErrors(): void {
+
+    this.clearLocalErrors();
+
+    this.store.dispatch(
+      AuthActions.clearAuthError(),
+    );
+  }
+
+
+  // =====================================================
+  // HANDLE API ERROR
+  // =====================================================
+
+  private handleApiError(
+    error: ApiErrorResponse,
+  ): void {
+
+    console.group(
+      '%c[FORGOT PASSWORD - BACKEND ERROR]',
+      'color: #ff5c00; font-weight: bold;',
+    );
+
+    console.log('Raw error:', error);
+
+    console.log(
+      'Status code:',
+      getApiErrorStatus(error),
+    );
+
+    console.log(
+      'Status name:',
+      getApiErrorStatusName(error),
+    );
+
+    console.log(
+      'Message:',
+      getApiErrorMessage(error),
+    );
+
+    console.log(
+      'Validation errors:',
+      error.errors ?? [],
+    );
+
+    console.log('Path:', error.path);
+
+    console.log('Timestamp:', error.timestamp);
+
+    console.groupEnd();
+
+
+    this.clearLocalErrors();
+
+    const status = getApiErrorStatus(error);
+
+
+    // ===================================================
+    // HTTP 400 - BACKEND FIELD ERRORS
+    // ===================================================
+
+    if (status === 400) {
+
+      const backendErrors = error.errors ?? [];
+
+      const mappedErrors: Record<string, string[]> = {};
+
+      const unsupportedFields: string[] = [];
+
+
+      const supportedFields = new Set([
+        'email',
+        'otp',
+        'newPassword',
+        'confirmPassword',
+      ]);
+
+
+      for (const item of backendErrors) {
+
+        const field = String(
+          item.field ?? '',
+        ).trim();
+
+        const messages = Array.isArray(item.messages)
+          ? item.messages
+              .map((message) => String(message).trim())
+              .filter(Boolean)
+          : [];
+
+
+        // Field không được hỗ trợ.
+
+        if (
+          !field ||
+          !supportedFields.has(field)
+        ) {
+
+          unsupportedFields.push(
+            field || '(field không xác định)',
+          );
+
+          continue;
+        }
+
+
+        // Field không có message.
+
+        if (messages.length === 0) {
+
+          unsupportedFields.push(field);
+
+          continue;
+        }
+
+
+        mappedErrors[field] = [
+          ...(mappedErrors[field] ?? []),
+          ...messages,
+        ];
+      }
+
+
+      // =================================================
+      // MAP BACKEND ERRORS TO FORM FIELDS
+      // =================================================
+
+      this.emailError =
+        mappedErrors['email']?.[0] ?? '';
+
+      this.codeError =
+        mappedErrors['otp']?.[0] ?? '';
+
+      this.passwordErrors = {
+        password:
+          mappedErrors['newPassword']?.[0],
+
+        confirm:
+          mappedErrors['confirmPassword']?.[0],
+      };
+
+
+      // =================================================
+      // CHECK SUPPORTED FIELD ERRORS
+      // =================================================
+
+      const hasSupportedFieldError =
+        Object.values(mappedErrors).some(
+          (messages) => messages.length > 0,
+        );
+
+
+      // =================================================
+      // PAGE ERROR
+      // =================================================
+
+      if (
+        unsupportedFields.length > 0 ||
+        !hasSupportedFieldError
+      ) {
+
+        this.pageError =
+          this.createPageError(error);
+      }
+
+      return;
+    }
+
+
+    // ===================================================
+    // NETWORK ERROR
+    // ===================================================
+
+    if (isApiNetworkError(error)) {
+
+      this.pageError =
+        this.createPageError(error);
+
+      return;
+    }
+
+
+    // ===================================================
+    // OTHER HTTP ERRORS
+    // ===================================================
+
+    this.pageError =
+      this.createPageError(error);
+  }
+
+
+  // =====================================================
+  // STEP 1 - REQUEST PASSWORD RESET
+  // =====================================================
+
+  handleEmailSubmit(event: Event): void {
+
+    event.preventDefault();
+
+    if (this.loading()) {
+      return;
+    }
+
+    this.clearApiErrors();
 
     const value =
-      this.email
-        .trim()
-        .toLowerCase();
-
-
-    // ---------------------------------------------------
-    // EMPTY
-    // ---------------------------------------------------
-
-    if (!value) {
-
-      this.error =
-        'Vui lòng nhập email đã đăng ký.';
-
-      return;
-    }
-
-
-    // ---------------------------------------------------
-    // EMAIL FORMAT
-    // ---------------------------------------------------
-
-    if (
-      !this.EMAIL_PATTERN.test(value)
-    ) {
-
-      this.error =
-        'Email không đúng định dạng.';
-
-      return;
-    }
-
-
-    // ---------------------------------------------------
-    // SAVE EMAIL
-    // ---------------------------------------------------
+      this.email.trim().toLowerCase();
 
     this.email = value;
 
-
-    // ---------------------------------------------------
-    // CLEAR OLD SESSION
-    // ---------------------------------------------------
-
     this.sessionId = '';
-
-
-    // ---------------------------------------------------
-    // DISPATCH
-    // ---------------------------------------------------
 
     this.store.dispatch(
       AuthActions.requestPasswordReset({
@@ -482,88 +648,36 @@ export class ForgotPassword {
 
   onEmailChange(): void {
 
+    this.clearFieldError('email');
+
     this.error = '';
+
+    this.pageError = null;
 
     this.sessionId = '';
   }
 
 
   // =====================================================
-  // BƯỚC 2
-  // VERIFY OTP
+  // STEP 2 - VERIFY OTP
   // =====================================================
 
-  handleCodeSubmit(
-    event: Event,
-  ): void {
+  handleCodeSubmit(event: Event): void {
 
     event.preventDefault();
 
-
-    // ---------------------------------------------------
-    // PREVENT DOUBLE SUBMIT
-    // ---------------------------------------------------
-
     if (this.loading()) {
-
       return;
     }
 
-
-    // ---------------------------------------------------
-    // CHECK SESSION
-    // ---------------------------------------------------
-
-    if (!this.sessionId) {
-
-      this.error =
-        'Phiên xác nhận không hợp lệ. Vui lòng yêu cầu mã mới.';
-
-      return;
-    }
-
-
-    // ---------------------------------------------------
-    // NORMALIZE OTP
-    // ---------------------------------------------------
-
-    const otp =
-      this.code
-        .trim();
-
-
-    // ---------------------------------------------------
-    // VALIDATE OTP
-    // ---------------------------------------------------
-
-    if (
-      !/^\d{6}$/.test(otp)
-    ) {
-
-      this.error =
-        'Vui lòng nhập đủ mã xác nhận gồm 6 số.';
-
-      return;
-    }
-
-
-    // ---------------------------------------------------
-    // CLEAR ERROR
-    // ---------------------------------------------------
-
-    this.error = '';
-
-
-    // ---------------------------------------------------
-    // DISPATCH
-    // ---------------------------------------------------
+    this.clearApiErrors();
 
     this.store.dispatch(
       AuthActions.verifyPasswordResetOtp({
         data: {
           email: this.email,
 
-          otp,
+          otp: this.code.trim(),
 
           sessionId: this.sessionId,
         },
@@ -578,12 +692,11 @@ export class ForgotPassword {
 
   onCodeChange(): void {
 
-    this.code =
-      this.code
-        .replace(/\D/g, '')
-        .slice(0, 6);
+    this.clearFieldError('otp');
 
     this.error = '';
+
+    this.pageError = null;
   }
 
 
@@ -594,12 +707,10 @@ export class ForgotPassword {
   changeEmail(): void {
 
     if (this.loading()) {
-
       return;
     }
 
-
-    this.error = '';
+    this.clearApiErrors();
 
     this.email = '';
 
@@ -610,8 +721,6 @@ export class ForgotPassword {
     this.password = '';
 
     this.confirm = '';
-
-    this.passwordErrors = {};
 
     this.showPassword = false;
 
@@ -628,43 +737,12 @@ export class ForgotPassword {
   resendCode(): void {
 
     if (this.loading()) {
-
       return;
     }
 
-
-    // ---------------------------------------------------
-    // EMAIL IS REQUIRED
-    // ---------------------------------------------------
-
-    if (!this.email) {
-
-      this.sessionId = '';
-
-      this.step = 'email';
-
-      return;
-    }
-
-
-    // ---------------------------------------------------
-    // CLEAR OLD STATE
-    // ---------------------------------------------------
-
-    this.error = '';
+    this.clearApiErrors();
 
     this.code = '';
-
-
-    // ---------------------------------------------------
-    // REQUEST NEW OTP
-    // ---------------------------------------------------
-    //
-    // Backend sẽ tạo sessionId mới.
-    //
-    // requestPasswordResetSuccess nhận response mới
-    // và ghi đè this.sessionId.
-    // ---------------------------------------------------
 
     this.store.dispatch(
       AuthActions.requestPasswordReset({
@@ -677,110 +755,32 @@ export class ForgotPassword {
 
 
   // =====================================================
-  // BƯỚC 3
-  // RESET PASSWORD
+  // STEP 3 - RESET PASSWORD
   // =====================================================
 
-  handlePasswordSubmit(
-    event: Event,
-  ): void {
+  handlePasswordSubmit(event: Event): void {
 
     event.preventDefault();
 
-
-    // ---------------------------------------------------
-    // PREVENT DOUBLE SUBMIT
-    // ---------------------------------------------------
-
     if (this.loading()) {
-
       return;
     }
 
+    this.clearApiErrors();
 
-    // ---------------------------------------------------
-    // CLEAR OLD ERRORS
-    // ---------------------------------------------------
+    this.store.dispatch(
+      AuthActions.resetPassword({
+        data: {
+          email: this.email,
 
-    this.error = '';
+          sessionId: this.sessionId,
 
-    const nextErrors: PasswordErrors = {};
+          newPassword: this.password,
 
-
-    // ---------------------------------------------------
-    // PASSWORD
-    // ---------------------------------------------------
-
-    const passwordError =
-      this.getPasswordError(
-        this.password,
-      );
-
-
-    if (passwordError) {
-
-      nextErrors.password =
-        passwordError;
-    }
-
-
-    // ---------------------------------------------------
-    // CONFIRM PASSWORD
-    // ---------------------------------------------------
-
-    if (!this.confirm) {
-
-      nextErrors.confirm =
-        'Vui lòng xác nhận mật khẩu mới.';
-
-    } else if (
-      this.password !== this.confirm
-    ) {
-
-      nextErrors.confirm =
-        'Mật khẩu xác nhận không khớp.';
-    }
-
-
-    // ---------------------------------------------------
-    // LOCAL VALIDATION FAILED
-    // ---------------------------------------------------
-
-    if (
-      Object.keys(nextErrors).length > 0
-    ) {
-
-      this.passwordErrors =
-        nextErrors;
-
-      return;
-    }
-
-
-    // ---------------------------------------------------
-    // CLEAR ERRORS
-    // ---------------------------------------------------
-
-    this.passwordErrors = {};
-
-
-    // ---------------------------------------------------
-    // DISPATCH
-    // ---------------------------------------------------
-
-this.store.dispatch(
-  AuthActions.resetPassword({
-    data: {
-      email: this.email,
-
-      sessionId: this.sessionId,
-
-      newPassword: this.password,
-
-      confirmPassword: this.confirm,
-    },
-  }),
-);
+          confirmPassword: this.confirm,
+        },
+      }),
+    );
   }
 
 
@@ -790,13 +790,9 @@ this.store.dispatch(
 
   onPasswordChange(): void {
 
-    this.passwordErrors = {
-      ...this.passwordErrors,
+    this.clearFieldError('password');
 
-      password: undefined,
-
-      form: undefined,
-    };
+    this.pageError = null;
 
     this.error = '';
   }
@@ -808,13 +804,9 @@ this.store.dispatch(
 
   onConfirmChange(): void {
 
-    this.passwordErrors = {
-      ...this.passwordErrors,
+    this.clearFieldError('confirm');
 
-      confirm: undefined,
-
-      form: undefined,
-    };
+    this.pageError = null;
 
     this.error = '';
   }
@@ -841,28 +833,4 @@ this.store.dispatch(
       !this.showConfirm;
   }
 
-
-  // =====================================================
-  // ERROR HELPER
-  // =====================================================
-
-  private getErrorMessage(
-    error: ApiErrorResponse,
-  ): string {
-
-    if (error?.errors?.length) {
-
-      return error.errors
-        .flatMap(
-          (item) => item.messages,
-        )
-        .join(' ');
-    }
-
-
-    return (
-      error?.message ||
-      'Đã xảy ra lỗi. Vui lòng thử lại.'
-    );
-  }
 }

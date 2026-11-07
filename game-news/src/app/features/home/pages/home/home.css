@@ -1135,7 +1135,147 @@
   font-size: 9px;
 }
 
+/* =========================================================
+   FULL PAGE LOADING / ERROR
+   ========================================================= */
 
+.full-page-state {
+  box-sizing: border-box;
+
+  width: 100%;
+  min-height: calc(100vh - 80px);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  padding: 48px 24px;
+
+  background: var(--bg);
+  color: var(--text);
+
+  text-align: center;
+}
+
+.full-page-state h3 {
+  margin: 20px 0 8px;
+
+  color: var(--text);
+
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.full-page-state p {
+  max-width: 460px;
+
+  margin: 0;
+
+  color: var(--muted);
+
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+/* LOADING SPINNER */
+
+.loading-spinner {
+  width: 42px;
+  height: 42px;
+
+  border: 3px solid #292929;
+  border-top-color: var(--orange);
+
+  border-radius: 50%;
+
+  animation: home-spinner .8s linear infinite;
+}
+
+@keyframes home-spinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ERROR STATE */
+
+.full-page-state.error-state {
+  gap: 0;
+}
+
+.state-icon {
+  width: 52px;
+  height: 52px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border-radius: 50%;
+
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.error-icon {
+  border: 1px solid rgba(255, 92, 0, .35);
+
+  background: rgba(255, 92, 0, .1);
+
+  color: var(--orange);
+}
+
+.state-code {
+  margin-top: 18px;
+
+  color: var(--orange);
+
+  font-family: var(--font-mono);
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: .08em;
+}
+
+/* EMPTY STATES */
+
+.news-empty {
+  grid-column: 1 / -1;
+
+  padding: 32px 16px;
+
+  color: var(--muted);
+
+  font-size: 14px;
+  text-align: center;
+}
+
+.trending-empty {
+  padding: 20px 0;
+
+  color: var(--muted);
+
+  font-size: 12px;
+  text-align: center;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 640px) {
+  .full-page-state {
+    min-height: calc(100svh - 64px);
+    padding: 36px 16px;
+  }
+
+  .full-page-state h3 {
+    font-size: 18px;
+  }
+
+  .state-code {
+    font-size: 30px;
+  }
+}
 
 @media (max-width: 1100px) {
 

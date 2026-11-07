@@ -1,5 +1,6 @@
 
 import { CommonModule } from '@angular/common';
+
 import {
   Component,
   DestroyRef,
@@ -7,10 +8,23 @@ import {
   inject,
   signal,
 } from '@angular/core';
+
 import { FormsModule } from '@angular/forms';
+
 import { Store } from '@ngrx/store';
-import { Actions, ofType } from '@ngrx/effects';
+
+import {
+  Actions,
+  ofType,
+} from '@ngrx/effects';
+
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import { filter } from 'rxjs';
+
+// ==========================================================
+// MODELS
+// ==========================================================
 
 import type {
   CommentData,
@@ -19,20 +33,55 @@ import type {
   CommentStatus,
 } from '../../../store/comment/models/comment.model';
 
-import * as CommentActions from '../../../store/comment/comment.actions';
-import * as CommentSelectors from '../../../store/comment/comment.selectors';
-
-import * as NewsActions from '../../../store/news/news.actions';
-import * as NewsSelectors from '../../../store/news/news.selectors';
-
-import * as AuthSelectors from '../../../store/auth/auth.selectors';
-
 import type {
   NewsData,
   NewsContentBlock,
 } from '../../../store/news/models/news.model';
 
+// ==========================================================
+// COMMENT STORE
+// ==========================================================
+
+import * as CommentActions from '../../../store/comment/comment.actions';
+
+import * as CommentSelectors from '../../../store/comment/comment.selectors';
+
+// ==========================================================
+// NEWS STORE
+// ==========================================================
+
+import * as NewsActions from '../../../store/news/news.actions';
+
+import * as NewsSelectors from '../../../store/news/news.selectors';
+
+// ==========================================================
+// AUTH STORE
+// ==========================================================
+
+import * as AuthSelectors from '../../../store/auth/auth.selectors';
+
+// ==========================================================
+// API ERROR UTILITY
+// ==========================================================
+
+import {
+  ApiPageError,
+  getApiErrorMessage,
+  getApiErrorStatus,
+  getApiErrorStatusName,
+  isApiForbiddenError,
+  toApiPageError,
+} from '../../../shared/utils/api-error.util';
+
+// ==========================================================
+// TYPES
+// ==========================================================
+
 type TabKey = 'all' | CommentStatus;
+
+// ==========================================================
+// COMPONENT
+// ==========================================================
 
 @Component({
   selector: 'app-comment',
@@ -43,10 +92,12 @@ type TabKey = 'all' | CommentStatus;
 })
 export class Comment {
   private readonly store = inject(Store);
+
   private readonly actions$ = inject(Actions);
+
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly PER_PAGE = 10;
+  readonly PER_PAGE = 3;
 
   // ==========================================================
   // AUTH
@@ -133,14 +184,21 @@ export class Comment {
     CommentSelectors.selectSelectedCommentParent,
   );
 
+  // ==========================================================
+  // LOADING
+  // ==========================================================
+
+  // Loading danh sách bình luận.
   readonly loading = this.store.selectSignal(
     CommentSelectors.selectCommentLoading,
   );
 
+  // Loading chi tiết bình luận.
   readonly loadingDetail = this.store.selectSignal(
     CommentSelectors.selectCommentLoadingDetail,
   );
 
+  // Loading bình luận cha.
   readonly loadingParent = this.store.selectSignal(
     CommentSelectors.selectCommentLoadingParent,
   );
@@ -152,6 +210,10 @@ export class Comment {
   readonly deleting = this.store.selectSignal(
     CommentSelectors.selectCommentDeleting,
   );
+
+  // ==========================================================
+  // ERROR & SUCCESS
+  // ==========================================================
 
   readonly error = this.store.selectSignal(
     CommentSelectors.selectCommentError,
@@ -215,12 +277,135 @@ export class Comment {
   // ==========================================================
 
   readonly search = signal('');
+
   readonly page = signal(1);
+
   readonly tabFilter = signal<TabKey>('all');
 
+  // ==========================================================
+  // MODALS
+  // ==========================================================
+
   readonly deleteItem = signal<CommentData | null>(null);
+
   readonly viewItem = signal<CommentData | null>(null);
+
   readonly viewArticleId = signal<string | null>(null);
+
+  // ==========================================================
+  // PAGE LOADING
+  // ==========================================================
+
+  readonly hasLoadedComments = signal(false);
+
+  readonly pageLoading = computed(
+    () => !this.hasLoadedComments(),
+  );
+
+  // ==========================================================
+  // PAGE ERROR
+  // ==========================================================
+
+  private readonly currentPageError = computed(
+    () => this.error() ?? null,
+  );
+
+  // ==========================================================
+  // FORBIDDEN ERROR - HTTP 403
+  // ==========================================================
+
+  readonly forbiddenError = computed(() => {
+    return isApiForbiddenError(
+      this.currentPageError(),
+    );
+  });
+
+  // ==========================================================
+  // NORMAL API ERROR
+  // ==========================================================
+
+  readonly pageError = computed<ApiPageError | null>(() => {
+    const error = this.currentPageError();
+
+    if (!error) {
+      return null;
+    }
+
+    if (isApiForbiddenError(error)) {
+      return null;
+    }
+
+    return toApiPageError(error);
+  });
+
+  // ==========================================================
+  // NG-RX ACTION TRACKING
+  // ==========================================================
+
+  private trackAllActions(): void {
+    this.actions$
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        console.log(
+          '%c[NgRx ACTION]',
+          'color: #2196f3; font-weight: bold;',
+          action.type,
+          action,
+        );
+      });
+  }
+
+  private trackFailedActions(): void {
+    this.actions$
+      .pipe(
+        filter((action) =>
+          /(failure|failed|error)/i.test(action.type),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        const payload = action as {
+          error?: unknown;
+          err?: unknown;
+        };
+
+        const error =
+          payload.error ??
+          payload.err ??
+          action;
+
+        const status = getApiErrorStatus(error);
+
+        const statusName = getApiErrorStatusName(
+          error,
+          status,
+        );
+
+        const message = getApiErrorMessage(error);
+
+        console.group(
+          `%c[NgRx ACTION FAILED] ${action.type}`,
+          'color: #ff4444; font-weight: bold; font-size: 13px;',
+        );
+
+        console.error('Action thất bại:', action.type);
+        console.error('Action payload:', action);
+        console.error('Error:', error);
+        console.error('HTTP Status:', status);
+        console.error('HTTP Status Name:', statusName);
+        console.error('Error Message:', message);
+
+        console.groupEnd();
+      });
+  }
+
+  private initializeActionTracking(): void {
+    this.trackAllActions();
+
+    this.trackFailedActions();
+  }
 
   // ==========================================================
   // PAGINATION
@@ -263,6 +448,7 @@ export class Comment {
     (number | 'dots')[]
   >(() => {
     const total = this.totalPages();
+
     const current = this.currentPage();
 
     if (total === 0) {
@@ -337,6 +523,10 @@ export class Comment {
     return query;
   }
 
+  // ==========================================================
+  // LOAD LIST
+  // ==========================================================
+
   loadList(): void {
     this.store.dispatch(
       CommentActions.loadComments({
@@ -345,29 +535,59 @@ export class Comment {
     );
   }
 
+  // ==========================================================
+  // TAB
+  // ==========================================================
+
   setTab(tab: TabKey): void {
     this.tabFilter.set(tab);
+
     this.page.set(1);
+
     this.loadList();
   }
 
+  // ==========================================================
+  // SEARCH
+  // ==========================================================
+
   setSearch(value: string): void {
     this.search.set(value);
+
     this.page.set(1);
+
     this.loadList();
   }
+
+  clearSearch(): void {
+    this.search.set('');
+
+    this.page.set(1);
+
+    this.loadList();
+  }
+
+  // ==========================================================
+  // PAGINATION
+  // ==========================================================
 
   changePage(page: number): void {
     if (
       page < 1 ||
-      page > this.totalPages()
+      page > this.totalPages() ||
+      page === this.currentPage()
     ) {
       return;
     }
 
     this.page.set(page);
+
     this.loadList();
   }
+
+  // ==========================================================
+  // TAB COUNT
+  // ==========================================================
 
   tabCount(key: TabKey): number {
     switch (key) {
@@ -392,34 +612,32 @@ export class Comment {
   // APPROVE / REJECT
   // ==========================================================
 
+  mark(
+    comment: CommentData,
+    status: 'approved' | 'spam',
+  ): void {
+    if (!this.canCheck()) {
+      return;
+    }
 
-mark(
-  comment: CommentData,
-  status: 'approved' | 'spam',
-): void {
-  if (!this.canCheck()) {
-    return;
-  }
+    this.closeComment();
 
-  // Đóng modal chi tiết bình luận ngay khi thao tác.
-  this.closeComment();
+    if (status === 'approved') {
+      this.store.dispatch(
+        CommentActions.approveComment({
+          id: comment.comment_id,
+        }),
+      );
 
-  if (status === 'approved') {
+      return;
+    }
+
     this.store.dispatch(
-      CommentActions.approveComment({
+      CommentActions.rejectComment({
         id: comment.comment_id,
       }),
     );
-
-    return;
   }
-
-  this.store.dispatch(
-    CommentActions.rejectComment({
-      id: comment.comment_id,
-    }),
-  );
-}
 
   // ==========================================================
   // DELETE
@@ -449,10 +667,12 @@ mark(
     this.deleteItem.set(null);
   }
 
+  closeDelete(): void {
+    this.deleteItem.set(null);
+  }
+
   // ==========================================================
   // COMMENT DETAIL
-  // Không gọi API chi tiết bình luận hoặc bình luận cha.
-  // Sử dụng trực tiếp dữ liệu đã có trong danh sách.
   // ==========================================================
 
   openComment(comment: CommentData): void {
@@ -489,7 +709,6 @@ mark(
     );
   }
 
-  // Chỉ tải bài viết khi người dùng bấm "Xem bài viết".
   openArticle(newsId: string | number): void {
     const id = String(newsId);
 
@@ -510,6 +729,7 @@ mark(
     newsId: string | number,
   ): NewsData | null {
     const id = String(newsId);
+
     const selected = this.selectedNews();
 
     if (
@@ -552,7 +772,6 @@ mark(
 
   // ==========================================================
   // PARENT COMMENT
-  // Sử dụng trực tiếp comment.parent từ API danh sách.
   // ==========================================================
 
   getParentComment(
@@ -583,7 +802,7 @@ mark(
         return 'status-approved';
 
       case 'spam':
-     return 'status-spam';
+        return 'status-spam';
 
       default:
         return '';
@@ -605,13 +824,27 @@ mark(
 
     const path = thumbnail.trim();
 
-    // URL đầy đủ thì giữ nguyên.
     if (/^https?:\/\//i.test(path)) {
       return path;
     }
 
-    // Ghép URL backend với đường dẫn ảnh.
     return `${this.API_URL}/${path.replace(/^\/+/, '')}`;
+  }
+
+  // ==========================================================
+  // ERROR MODAL
+  // ==========================================================
+
+  closeForbiddenError(): void {
+    this.store.dispatch(
+      CommentActions.clearCommentMessages(),
+    );
+  }
+
+  clearError(): void {
+    this.store.dispatch(
+      CommentActions.clearCommentMessages(),
+    );
   }
 
   // ==========================================================
@@ -619,7 +852,32 @@ mark(
   // ==========================================================
 
   constructor() {
-    // Chỉ tải lại danh sách sau khi duyệt, từ chối hoặc xóa.
+    // --------------------------------------------------------
+    // LOG ACTIONS
+    // --------------------------------------------------------
+
+    this.initializeActionTracking();
+
+    // --------------------------------------------------------
+    // INITIAL LIST LOADING
+    // --------------------------------------------------------
+
+    this.actions$
+      .pipe(
+        ofType(
+          CommentActions.loadCommentsSuccess,
+          CommentActions.loadCommentsFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.hasLoadedComments.set(true);
+      });
+
+    // --------------------------------------------------------
+    // RELOAD AFTER APPROVE / REJECT / DELETE
+    // --------------------------------------------------------
+
     this.actions$
       .pipe(
         ofType(
@@ -632,14 +890,19 @@ mark(
       .subscribe(() => {
         if (
           this.page() > 1 &&
-          this.items().length === 1 &&
-          this.tabFilter() !== 'all'
+          this.items().length === 1
         ) {
-          this.page.update((page) => page - 1);
+          this.page.update(
+            (page) => page - 1,
+          );
         }
 
         this.loadList();
       });
+
+    // --------------------------------------------------------
+    // INITIAL LOAD
+    // --------------------------------------------------------
 
     this.loadList();
   }

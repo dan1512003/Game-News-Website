@@ -17,12 +17,20 @@ import {
   Inject,
   OnInit,
   PLATFORM_ID,
+  signal,
+  computed,
   ViewChild,
 } from '@angular/core';
 
-import { Store } from '@ngrx/store';
+import { Action, Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+// API ERROR
+import {
+  ApiPageError,
+  toApiPageError,
+} from '../../../shared/utils/api-error.util';
 
 // NEWS
 import * as NewsActions from '../../../store/news/news.actions';
@@ -81,10 +89,71 @@ export class Dashboard implements OnInit {
   private readonly actions$ = inject(Actions);
   private readonly destroyRef = inject(DestroyRef);
 
+  @Inject(PLATFORM_ID)
+  private readonly platformId = inject(PLATFORM_ID);
+
+  private readonly cdr = inject(ChangeDetectorRef);
+
   @ViewChild('chartContainer')
   chartContainer!: ElementRef<HTMLDivElement>;
 
   readonly currentDate = new Date();
+
+  // ============================================================
+  // BROWSER / SSR
+  // ============================================================
+
+  private get isBrowser(): boolean {
+    return isPlatformBrowser(this.platformId);
+  }
+
+  private dispatchBrowser(action: Action): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.store.dispatch(action);
+  }
+
+  // ============================================================
+  // PAGE LOADING / PAGE ERROR
+  // ============================================================
+
+  private readonly completedRequests = signal<Set<string>>(
+    new Set(),
+  );
+
+  private readonly requiredRequests = 6;
+
+  readonly hasLoadedDashboard = computed(
+    () => this.completedRequests().size >= this.requiredRequests,
+  );
+
+  readonly pageLoading = computed(() => {
+    return (
+      !this.hasLoadedDashboard() ||
+      this.newsStatsLoading() ||
+      this.commentStatsLoading() ||
+      this.userStatsLoading() ||
+      this.categoryStatsLoading() ||
+      this.tagStatsLoading() ||
+      this.activitiesLoading()
+    );
+  });
+
+  readonly pageError = computed<ApiPageError | null>(() => {
+    const error = this.activitiesError();
+
+    return error ? toApiPageError(error) : null;
+  });
+
+  private markRequestCompleted(name: string): void {
+    this.completedRequests.update(current => {
+      const next = new Set(current);
+      next.add(name);
+      return next;
+    });
+  }
 
   // ============================================================
   // NEWS DASHBOARD SELECTORS
@@ -229,20 +298,23 @@ export class Dashboard implements OnInit {
 
   private readonly API_URL = 'http://localhost:3001';
 
-  constructor(
-    @Inject(PLATFORM_ID)
-    private readonly platformId: object,
-    private readonly cdr: ChangeDetectorRef,
-  ) {
+  // ============================================================
+  // CONSTRUCTOR
+  // ============================================================
+
+  constructor() {
     // ========================================================
     // KHỞI TẠO CHART
     // ========================================================
 
     afterNextRender(() => {
+      if (!this.isBrowser) {
+        return;
+      }
+
       this.updateWidthAndChart();
       this.cdr.detectChanges();
     });
-
 
     effect(() => {
       const views = this.dailyViews();
@@ -252,33 +324,122 @@ export class Dashboard implements OnInit {
         views,
       );
 
-      if (!isPlatformBrowser(this.platformId)) {
+      if (!this.isBrowser) {
         return;
       }
 
       this.updateWidthAndChart();
     });
 
+    // ========================================================
+    // NEWS STATS
+    // ========================================================
 
     this.actions$
       .pipe(
         ofType(
           NewsActions.loadNewsDashboardStatsSuccess,
-          CommentActions.loadCommentDashboardStatsSuccess,
-          UserActions.loadUserDashboardStatsSuccess,
-          CategoryActions.loadCategoryDashboardStatsSuccess,
-          TagActions.loadTagDashboardStatsSuccess,
+          NewsActions.loadNewsDashboardStatsFailure,
         ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(action => {
-        console.log(
-          '✅ [DASHBOARD] Load stats thành công:',
-          action,
-        );
+        this.markRequestCompleted('news');
+
+        if (
+          action.type ===
+          NewsActions.loadNewsDashboardStatsSuccess.type
+        ) {
+          console.log(
+            '✅ [DASHBOARD] News stats thành công:',
+            action,
+          );
+        }
       });
 
-  
+    // ========================================================
+    // COMMENT STATS
+    // ========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          CommentActions.loadCommentDashboardStatsSuccess,
+          CommentActions.loadCommentDashboardStatsFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(action => {
+        this.markRequestCompleted('comment');
+      });
+
+    // ========================================================
+    // USER STATS
+    // ========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          UserActions.loadUserDashboardStatsSuccess,
+          UserActions.loadUserDashboardStatsFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(action => {
+        this.markRequestCompleted('user');
+      });
+
+    // ========================================================
+    // CATEGORY STATS
+    // ========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          CategoryActions.loadCategoryDashboardStatsSuccess,
+          CategoryActions.loadCategoryDashboardStatsFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(action => {
+        this.markRequestCompleted('category');
+      });
+
+    // ========================================================
+    // TAG STATS
+    // ========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          TagActions.loadTagDashboardStatsSuccess,
+          TagActions.loadTagDashboardStatsFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(action => {
+        this.markRequestCompleted('tag');
+      });
+
+    // ========================================================
+    // DAILY VIEWS
+    // ========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          NotificationActions.loadDailyViewsSuccess,
+          NotificationActions.loadDailyViewsFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(action => {
+        this.markRequestCompleted('dailyViews');
+      });
+
+    // ========================================================
+    // NOTIFICATION ACTION LOG
+    // ========================================================
 
     this.actions$
       .pipe(
@@ -296,37 +457,77 @@ export class Dashboard implements OnInit {
         );
       });
 
-  
+    // ========================================================
+    // DESTROY
+    // ========================================================
+
     this.destroyRef.onDestroy(() => {
       console.log('[DASHBOARD] Component destroyed');
 
-      this.store.dispatch(
+      if (!this.isBrowser) {
+        return;
+      }
+
+      this.dispatchBrowser(
         NotificationActions.disconnectNotifications(),
       );
     });
   }
 
+  // ============================================================
+  // INIT
+  // ============================================================
 
   ngOnInit(): void {
     console.log('[DASHBOARD] Bắt đầu khởi tạo Dashboard');
 
-    this.store.dispatch(
+    if (!this.isBrowser) {
+      console.log(
+        '[DASHBOARD] SSR detected - bỏ qua dispatch',
+      );
+
+      return;
+    }
+
+    this.completedRequests.set(new Set());
+
+    // ========================================================
+    // NEWS
+    // ========================================================
+
+    this.dispatchBrowser(
       NewsActions.loadNewsDashboardStats(),
     );
 
-    this.store.dispatch(
+    // ========================================================
+    // COMMENT
+    // ========================================================
+
+    this.dispatchBrowser(
       CommentActions.loadCommentDashboardStats(),
     );
 
-    this.store.dispatch(
+    // ========================================================
+    // USER
+    // ========================================================
+
+    this.dispatchBrowser(
       UserActions.loadUserDashboardStats(),
     );
 
-    this.store.dispatch(
+    // ========================================================
+    // CATEGORY
+    // ========================================================
+
+    this.dispatchBrowser(
       CategoryActions.loadCategoryDashboardStats(),
     );
 
-    this.store.dispatch(
+    // ========================================================
+    // TAG
+    // ========================================================
+
+    this.dispatchBrowser(
       TagActions.loadTagDashboardStats(),
     );
 
@@ -334,17 +535,15 @@ export class Dashboard implements OnInit {
     // NOTIFICATION
     // ========================================================
 
-    this.store.dispatch(
+    this.dispatchBrowser(
       NotificationActions.loadActivities(),
     );
 
-    
-    this.store.dispatch(
+    this.dispatchBrowser(
       NotificationActions.loadDailyViews(),
     );
 
-   
-    this.store.dispatch(
+    this.dispatchBrowser(
       NotificationActions.connectNotifications(),
     );
   }
@@ -371,20 +570,25 @@ export class Dashboard implements OnInit {
     return `${this.API_URL}/${path.replace(/^\/+/, '')}`;
   }
 
+  // ============================================================
+  // WINDOW RESIZE
+  // ============================================================
 
   @HostListener('window:resize')
   onResize(): void {
-    if (!isPlatformBrowser(this.platformId)) {
+    if (!this.isBrowser) {
       return;
     }
 
     this.updateWidthAndChart();
   }
 
-
+  // ============================================================
+  // UPDATE CHART WIDTH
+  // ============================================================
 
   private updateWidthAndChart(): void {
-    if (!isPlatformBrowser(this.platformId)) {
+    if (!this.isBrowser) {
       return;
     }
 

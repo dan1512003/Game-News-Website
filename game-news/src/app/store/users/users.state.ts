@@ -26,6 +26,7 @@ export interface UserState {
   loading: boolean;
   submitting: boolean;
   deleting: boolean;
+usersLoading: boolean;
 
 error: ApiErrorResponse | null;
   successMessage: string | null;
@@ -34,7 +35,7 @@ error: ApiErrorResponse | null;
 export const initialUserState: UserState = {
   users: [],
   selectedUser: null,
-
+usersLoading: false,
   dashboardStats: null,
   dashboardStatsLoading: false,
 

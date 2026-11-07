@@ -7,7 +7,6 @@ import {
   Patch,
   Post,
   Query,
-  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -31,10 +30,10 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import type { UserEntity } from '../users/entities/user.entity/user.entity.js';
 
 import { ParseFormDataInterceptor } from '../../common/interceptors/parse-form-data.interceptor.js';
-import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import { createImageUploadOptions } from '../../common/upload/image-upload.config.js';
 import { PublicNewsQueryDto } from './dto/public-news-query.dto/public-news-query.dto.js';
 import { Public } from '../../common/decorators/public.decorator.js';
+import { AnyFilesUploadInterceptor } from '../../common/interceptors/any-files-upload.interceptor.js';
 
 @Controller('news')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -149,7 +148,9 @@ private attachContentBlockImages(
 @Post()
 @Roles('admin', 'editor', 'author', 'super_admin')
 @UseInterceptors(
-  AnyFilesInterceptor(createImageUploadOptions('news', true)),
+   AnyFilesUploadInterceptor(
+    createImageUploadOptions('news', true),
+  ),
   ParseFormDataInterceptor,
 )
 create(
@@ -177,7 +178,9 @@ create(
 @Patch(':id')
 @Roles('admin', 'editor', 'author', 'super_admin')
 @UseInterceptors(
-  AnyFilesInterceptor(createImageUploadOptions('news', true)),
+   AnyFilesUploadInterceptor(
+    createImageUploadOptions('news', true),
+  ),
   ParseFormDataInterceptor,
 )
 update(

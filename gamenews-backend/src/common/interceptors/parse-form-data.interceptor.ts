@@ -1,10 +1,10 @@
-
 import {
   CallHandler,
   ExecutionContext,
   Injectable,
   NestInterceptor,
 } from '@nestjs/common';
+
 import type { Request } from 'express';
 import type { Observable } from 'rxjs';
 
@@ -18,13 +18,18 @@ export class ParseFormDataInterceptor implements NestInterceptor {
       .switchToHttp()
       .getRequest<Request>();
 
-    const body = request.body as Record<string, unknown> | undefined;
+    const body = request.body as
+      | Record<string, unknown>
+      | undefined;
 
     if (!body || typeof body !== 'object') {
       return next.handle();
     }
 
-    // Parse các trường JSON.
+    // ============================================
+    // 1. PARSE CÁC TRƯỜNG JSON
+    // ============================================
+
     for (const field of ['tagIds', 'contentBlocks']) {
       const current = body[field];
 
@@ -32,16 +37,20 @@ export class ParseFormDataInterceptor implements NestInterceptor {
         try {
           body[field] = JSON.parse(current);
         } catch {
-          // Giữ nguyên để ValidationPipe kiểm tra.
+          // Giữ nguyên dữ liệu để ValidationPipe kiểm tra.
         }
       }
     }
-console.log('[INTERCEPTOR BEFORE]', {
-  reviewScore: body.reviewScore,
-  type: typeof body.reviewScore,
-});
-    // Chuyển các trường số.
-    for (const field of ['categoryId', 'views', 'reviewScore']) {
+
+    // ============================================
+    // 2. CHUYỂN CÁC TRƯỜNG SỐ
+    // ============================================
+
+    for (const field of [
+      'categoryId',
+      'views',
+      'reviewScore',
+    ]) {
       const current = body[field];
 
       if (
@@ -56,21 +65,30 @@ console.log('[INTERCEPTOR BEFORE]', {
       }
     }
 
-    // Chuẩn hóa ID dạng chuỗi.
+    // ============================================
+    // 3. CHUẨN HÓA ID
+    // ============================================
+
     for (const field of ['authorId', 'reviewerId']) {
       if (body[field] === '') {
         body[field] = undefined;
       }
     }
 
-    // Chuẩn hóa các trường ngày tùy chọn.
+    // ============================================
+    // 4. CHUẨN HÓA CÁC TRƯỜNG NGÀY
+    // ============================================
+
     for (const field of ['publishedAt', 'scheduledAt']) {
       if (body[field] === '') {
         body[field] = undefined;
       }
     }
 
-    // Chuẩn hóa các trường tùy chọn khác.
+    // ============================================
+    // 5. CHUẨN HÓA CÁC TRƯỜNG TÙY CHỌN
+    // ============================================
+
     for (const field of [
       'summary',
       'thumbnail',
@@ -85,4 +103,3 @@ console.log('[INTERCEPTOR BEFORE]', {
     return next.handle();
   }
 }
-

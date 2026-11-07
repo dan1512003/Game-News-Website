@@ -1,6 +1,4 @@
-/* ==========================================
-   VARIABLES
-========================================== */
+
 
 :host {
   --bg: #080808;
@@ -24,24 +22,21 @@
   --danger: #f87171;
   --danger-border: #991b1b;
 
-  display: block;
+  --strength-color: #ff5c00;
 
+  display: block;
   min-height: 100vh;
 }
 
 
-/* ==========================================
-   RESET
-========================================== */
+
 
 * {
   box-sizing: border-box;
 }
 
 
-/* ==========================================
-   PAGE
-========================================== */
+
 
 .register-page {
   min-height: 100vh;
@@ -577,6 +572,8 @@
 
   height: 4px;
 
+  background: var(--border);
+
   transition: background 0.2s ease;
 }
 
@@ -595,7 +592,7 @@
 
 
 /* ==========================================
-   ERROR
+   FIELD ERROR
 ========================================== */
 
 .error-message {
@@ -664,26 +661,126 @@
   color: var(--danger);
 
   font-size: 12px;
+
+  line-height: 1.4;
 }
 
 
 /* ==========================================
-   REGISTER ERROR
+   COMMON API ERROR
 ========================================== */
 
-.register-error {
+.profile-error-state {
+  display: flex;
+
+  flex-direction: column;
+
+  align-items: center;
+
+  justify-content: center;
+
   width: 100%;
 
-  padding: 10px 12px;
+  min-height: 100vh;
 
-  border: 1px solid var(--danger-border);
+  padding: 32px 20px;
 
-  background: rgba(127, 29, 29, 0.12);
+  text-align: center;
 
-  color: var(--danger);
+  background: var(--bg);
 
-  font-size: 12px;
 }
+
+
+/* ==========================================
+   ERROR CODE
+========================================== */
+
+.error-code {
+  margin-bottom: 16px;
+
+  color: var(--orange);
+
+  font-family: monospace;
+
+  font-size: clamp(48px, 8vw, 76px);
+
+  font-weight: 900;
+
+  line-height: 1;
+}
+
+
+/* ==========================================
+   ERROR CONTENT
+========================================== */
+
+.error-content {
+  display: flex;
+
+  flex-direction: column;
+
+  align-items: center;
+
+  width: 100%;
+}
+
+
+.profile-error-state h2 {
+  margin: 0;
+
+  color: var(--white);
+
+  font-size: 22px;
+
+  font-weight: 700;
+}
+
+
+/* ==========================================
+   ERROR MESSAGE
+========================================== */
+
+.error-message {
+  max-width: 500px;
+
+  margin: 12px 0 24px;
+
+  color: #a8a29e;
+
+  font-size: 13px;
+
+  line-height: 1.7;
+
+  overflow-wrap: anywhere;
+}
+
+
+/* ==========================================
+   RESPONSIVE
+========================================== */
+/* 
+@media (max-width: 480px) {
+
+  .profile-error-state {
+    padding: 24px 18px;
+  }
+
+  .error-code {
+    font-size: 56px;
+  }
+
+  .profile-error-state h2 {
+    font-size: 19px;
+  }
+
+  .error-message {
+    font-size: 12px;
+  }
+
+} */
+
+
 
 
 /* ==========================================

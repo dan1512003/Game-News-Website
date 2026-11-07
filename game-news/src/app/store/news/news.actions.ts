@@ -77,7 +77,14 @@ export const createNewsFailure = createAction(
   '[News] Create News Failure',
   props<{ error: ApiErrorResponse }>(),
 );
+// =========================
+// SUCCESS MESSAGE
+// =========================
 
+export const setSuccessMessage = createAction(
+  '[News] Set Success Message',
+  props<{ message: string | null }>(),
+);
 // =========================
 // UPDATE
 // =========================

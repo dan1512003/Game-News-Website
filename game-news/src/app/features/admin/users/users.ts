@@ -1,17 +1,43 @@
 
-import { CommonModule } from '@angular/common';
+import {
+  CommonModule,
+  isPlatformBrowser,
+} from '@angular/common';
+
 import {
   Component,
   DestroyRef,
   OnInit,
+  computed,
   inject,
+  signal,
+  PLATFORM_ID,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { Store } from '@ngrx/store';
-import { Actions, ofType } from '@ngrx/effects';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import type { AppState } from '../../../app.state';
+import {
+  FormsModule,
+} from '@angular/forms';
+
+import {
+  Store,
+} from '@ngrx/store';
+
+import {
+  Actions,
+  ofType,
+} from '@ngrx/effects';
+
+import {
+  takeUntilDestroyed,
+} from '@angular/core/rxjs-interop';
+
+import {
+  filter,
+} from 'rxjs';
+
+import type {
+  AppState,
+} from '../../../app.state';
 
 import {
   User,
@@ -21,20 +47,55 @@ import {
   UserQuery,
 } from '../../../store/users/models/users.model';
 
-import * as UserActions from '../../../store/users/users.actions';
-import * as UserSelectors from '../../../store/users/users.selectors';
+import * as UserActions
+  from '../../../store/users/users.actions';
+
+import * as UserSelectors
+  from '../../../store/users/users.selectors';
+
+// ==========================================================
+// API ERROR UTILITY
+// ==========================================================
+
+import {
+  ApiPageError,
+  getApiErrorMessage,
+  getApiErrorStatus,
+  getApiErrorStatusName,
+  isApiForbiddenError,
+  toApiPageError,
+} from '../../../shared/utils/api-error.util';
+
+// ==========================================================
+// COMPONENT
+// ==========================================================
 
 @Component({
   selector: 'app-users',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+  ],
   styleUrl: './users.css',
   templateUrl: './users.html',
 })
 export class Users implements OnInit {
   private readonly store = inject(Store<AppState>);
+
   private readonly actions$ = inject(Actions);
+
   private readonly destroyRef = inject(DestroyRef);
+
+  // ==========================================================
+  // PLATFORM
+  // ==========================================================
+
+  private readonly platformId = inject(PLATFORM_ID);
+
+  private readonly isBrowser = isPlatformBrowser(
+    this.platformId,
+  );
 
   // ==========================================================
   // STORE SIGNALS
@@ -56,6 +117,12 @@ export class Users implements OnInit {
     UserSelectors.selectUserCounts,
   );
 
+  // Loading riêng cho danh sách người dùng
+  private readonly usersLoadingSignal = this.store.selectSignal(
+    UserSelectors.selectUsersLoading,
+  );
+
+  // Loading riêng cho chi tiết người dùng
   private readonly loadingSignal = this.store.selectSignal(
     UserSelectors.selectUserLoading,
   );
@@ -80,8 +147,7 @@ export class Users implements OnInit {
   // CONFIG
   // ==========================================================
 
-  readonly PER_PAGE = 10;
-
+  readonly PER_PAGE = 3;
   readonly roleFilterTabs: {
     key: 'all' | User['role'];
     label: string;
@@ -158,7 +224,13 @@ export class Users implements OnInit {
     return this.selectedUserSignal();
   }
 
+  // Loading danh sách
   get loading(): boolean {
+    return this.usersLoadingSignal();
+  }
+
+  // Loading chi tiết user
+  get detailLoading(): boolean {
     return this.loadingSignal();
   }
 
@@ -170,9 +242,10 @@ export class Users implements OnInit {
     return this.deletingSignal();
   }
 
- get error(): string | null {
-  return this.errorSignal()?.message ?? null;
-}
+  get error(): string | null {
+    return this.errorSignal()?.message ?? null;
+  }
+
   get successMessage(): string | null {
     return this.successMessageSignal();
   }
@@ -182,10 +255,152 @@ export class Users implements OnInit {
   }
 
   // ==========================================================
+  // PAGE LOADING
+  // ==========================================================
+
+  // Đánh dấu lần tải danh sách đầu tiên đã hoàn tất
+  readonly hasLoadedUsers = signal(false);
+
+  // Loading toàn trang trong lần tải đầu tiên
+  readonly pageLoading = computed(
+    () => !this.hasLoadedUsers(),
+  );
+
+  // ==========================================================
+  // PAGE ERROR
+  // ==========================================================
+
+  private readonly currentPageError = computed(() => {
+    return this.errorSignal() ?? null;
+  });
+
+  // ==========================================================
+  // FORBIDDEN ERROR
+  // ==========================================================
+
+  readonly forbiddenError = computed(() => {
+    return isApiForbiddenError(
+      this.currentPageError(),
+    );
+  });
+
+  // ==========================================================
+  // NORMAL API ERROR
+  // ==========================================================
+
+  readonly pageError = computed<ApiPageError | null>(() => {
+    const error = this.currentPageError();
+
+    if (!error) {
+      return null;
+    }
+
+    // 403 sử dụng modal riêng
+    if (isApiForbiddenError(error)) {
+      return null;
+    }
+
+    // Các lỗi còn lại hiển thị trên trang
+    return toApiPageError(error);
+  });
+
+  // ==========================================================
+  // NG-RX ACTION TRACKING
+  // ==========================================================
+
+  private trackAllActions(): void {
+    this.actions$
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        console.log(
+          '%c[NgRx ACTION]',
+          'color: #2196f3; font-weight: bold;',
+          action.type,
+          action,
+        );
+      });
+  }
+
+  private trackFailedActions(): void {
+    this.actions$
+      .pipe(
+        filter((action) =>
+          /(failure|failed|error)/i.test(action.type),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        const payload = action as {
+          error?: unknown;
+          err?: unknown;
+        };
+
+        const error =
+          payload.error ??
+          payload.err ??
+          action;
+
+        const status = getApiErrorStatus(error);
+
+        const statusName = getApiErrorStatusName(
+          error,
+          status,
+        );
+
+        const message = getApiErrorMessage(error);
+
+        console.group(
+          `%c[NgRx ACTION FAILED] ${action.type}`,
+          'color: #ff4444; font-weight: bold; font-size: 13px;',
+        );
+
+        console.error(
+          'Action thất bại:',
+          action.type,
+        );
+
+        console.error(
+          'Action payload:',
+          action,
+        );
+
+        console.error(
+          'Error:',
+          error,
+        );
+
+        console.error(
+          'HTTP Status:',
+          status,
+        );
+
+        console.error(
+          'HTTP Status Name:',
+          statusName,
+        );
+
+        console.error(
+          'Error Message:',
+          message,
+        );
+
+        console.groupEnd();
+      });
+  }
+
+  private initializeActionTracking(): void {
+    this.trackAllActions();
+    this.trackFailedActions();
+  }
+
+  // ==========================================================
   // PAGINATION
   // ==========================================================
 
   currentPage = 1;
+
   pageLimit = this.PER_PAGE;
 
   get total(): number {
@@ -208,39 +423,56 @@ export class Users implements OnInit {
       this.total,
     );
   }
+get paginationItems(): (number | 'dots')[] {
+  const total = this.totalPages;
+  const current = this.currentPage;
 
-  get paginationItems(): (number | 'dots')[] {
-    const total = this.totalPages;
-    const current = this.currentPage;
+  if (total <= 0) {
+    return [];
+  }
 
-    if (total <= 0) {
-      return [];
-    }
+  if (total <= 6) {
+    return Array.from(
+      { length: total },
+      (_, index) => index + 1,
+    );
+  }
 
-    if (total <= 6) {
-      return Array.from(
-        { length: total },
-        (_, index) => index + 1,
-      );
-    }
-
-    if (current <= 3) {
-      return [1, 2, 3, 4, 'dots', total - 1, total];
-    }
-
-    if (current >= total - 2) {
-      return [
-        1, 2, 'dots',
-        total - 3, total - 2, total - 1, total,
-      ];
-    }
-
+  if (current <= 3) {
     return [
-      1, 2, 'dots',
-      current - 1, current, 'dots',
-      total - 1, total,
+      1,
+      2,
+      3,
+      4,
+      'dots',
+      total - 1,
+      total,
     ];
   }
+
+  if (current >= total - 2) {
+    return [
+      1,
+      2,
+      'dots',
+      total - 3,
+      total - 2,
+      total - 1,
+      total,
+    ];
+  }
+
+  return [
+    1,
+    2,
+    'dots',
+    current - 1,
+    current,
+    'dots',
+    total - 1,
+    total,
+  ];
+}
 
   // ==========================================================
   // SEARCH & FILTER
@@ -249,6 +481,7 @@ export class Users implements OnInit {
   search = '';
 
   roleFilter: 'all' | User['role'] = 'all';
+
   statusFilter: UserStatus | '' = '';
 
   // ==========================================================
@@ -256,10 +489,13 @@ export class Users implements OnInit {
   // ==========================================================
 
   deleteItem: User | null = null;
+
   viewItem: User | UserDetail | null = null;
+
   editItem: User | null = null;
 
   editRole: User['role'] = 'user';
+
   editStatus: UserStatus = 'active';
 
   private deletingLastItemOnPage = false;
@@ -269,8 +505,28 @@ export class Users implements OnInit {
   // ==========================================================
 
   ngOnInit(): void {
-    this.loadUsers();
+    // SSR không thực hiện API hoặc đăng ký action tracking
+    if (!this.isBrowser) {
+      return;
+    }
 
+    // Chỉ Browser mới theo dõi NgRx actions
+    this.initializeActionTracking();
+
+    // Theo dõi lần tải danh sách đầu tiên
+    this.actions$
+      .pipe(
+        ofType(
+          UserActions.loadUsersSuccess,
+          UserActions.loadUsersFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.hasLoadedUsers.set(true);
+      });
+
+    // Cập nhật user thành công
     this.actions$
       .pipe(
         ofType(UserActions.updateUserSuccess),
@@ -280,6 +536,7 @@ export class Users implements OnInit {
         this.loadUsers();
       });
 
+    // Xóa user thành công
     this.actions$
       .pipe(
         ofType(UserActions.deleteUserSuccess),
@@ -298,6 +555,9 @@ export class Users implements OnInit {
 
         this.loadUsers();
       });
+
+    // Browser mới tải danh sách lần đầu
+    this.loadUsers();
   }
 
   // ==========================================================
@@ -328,6 +588,16 @@ export class Users implements OnInit {
   // ==========================================================
 
   loadUsers(): void {
+    // Chỉ Browser mới được gọi API
+    if (!this.isBrowser) {
+      return;
+    }
+
+    // Không tự động gọi lại API khi đang bị 403
+    if (this.forbiddenError()) {
+      return;
+    }
+
     this.store.dispatch(
       UserActions.loadUsers({
         query: this.buildQuery(),
@@ -418,6 +688,10 @@ export class Users implements OnInit {
   // ==========================================================
 
   openView(user: User): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
     this.viewItem = user;
 
     this.store.dispatch(
@@ -446,7 +720,11 @@ export class Users implements OnInit {
   }
 
   confirmEdit(): void {
-    if (!this.editItem || this.submitting) {
+    if (
+      !this.isBrowser ||
+      !this.editItem ||
+      this.submitting
+    ) {
       return;
     }
 
@@ -483,7 +761,11 @@ export class Users implements OnInit {
   }
 
   confirmDelete(): void {
-    if (!this.deleteItem || this.deleting) {
+    if (
+      !this.isBrowser ||
+      !this.deleteItem ||
+      this.deleting
+    ) {
       return;
     }
 
@@ -641,5 +923,15 @@ export class Users implements OnInit {
 
   getStatusColor(status: string): string {
     return this.statusColors[status] ?? '#6b6560';
+  }
+
+  // ==========================================================
+  // FORBIDDEN ERROR
+  // ==========================================================
+
+  closeForbiddenError(): void {
+    this.store.dispatch(
+      UserActions.clearUserMessages(),
+    );
   }
 }

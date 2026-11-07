@@ -1,8 +1,6 @@
 
 import { createAction, props } from '@ngrx/store';
 
-
-
 import {
   PublicNewsDetail,
   PublicNewsListItem,
@@ -10,9 +8,13 @@ import {
   PublicNewsQuery,
   PublicNewsRelatedResponse,
 } from '../models/news-public.model';
+
 import { ApiErrorResponse } from '../../../shared/models/auth/auth.model';
 
-// Breaking News
+// =====================================================
+// BREAKING NEWS
+// =====================================================
+
 export const loadBreakingNews = createAction(
   '[News Public] Load Breaking News',
 );
@@ -27,7 +29,10 @@ export const loadBreakingNewsFailure = createAction(
   props<{ error: ApiErrorResponse }>(),
 );
 
-// Listing
+// =====================================================
+// PUBLIC LISTING
+// =====================================================
+
 export const loadPublicListing = createAction(
   '[News Public] Load Listing',
   props<{ query: PublicNewsQuery }>(),
@@ -45,7 +50,10 @@ export const loadPublicListingFailure = createAction(
   props<{ error: ApiErrorResponse }>(),
 );
 
-// Search
+// =====================================================
+// PUBLIC SEARCH
+// =====================================================
+
 export const searchPublicNews = createAction(
   '[News Public] Search',
   props<{ query: PublicNewsQuery }>(),
@@ -63,7 +71,10 @@ export const searchPublicNewsFailure = createAction(
   props<{ error: ApiErrorResponse }>(),
 );
 
-// Trending
+// =====================================================
+// TRENDING NEWS
+// =====================================================
+
 export const loadTrendingNews = createAction(
   '[News Public] Load Trending',
   props<{ limit?: number }>(),
@@ -79,7 +90,10 @@ export const loadTrendingNewsFailure = createAction(
   props<{ error: ApiErrorResponse }>(),
 );
 
-// Detail
+// =====================================================
+// PUBLIC NEWS DETAIL
+// =====================================================
+
 export const loadPublicNewsDetail = createAction(
   '[News Public] Load Detail',
   props<{ id: string }>(),
@@ -95,7 +109,10 @@ export const loadPublicNewsDetailFailure = createAction(
   props<{ error: ApiErrorResponse }>(),
 );
 
-// Related
+// =====================================================
+// RELATED NEWS
+// =====================================================
+
 export const loadRelatedNews = createAction(
   '[News Public] Load Related',
   props<{ id: string; page?: number; limit?: number }>(),
@@ -111,7 +128,10 @@ export const loadRelatedNewsFailure = createAction(
   props<{ error: ApiErrorResponse }>(),
 );
 
-// Clear
+// =====================================================
+// CLEAR
+// =====================================================
+
 export const clearPublicNewsDetail = createAction(
   '[News Public] Clear Detail',
 );

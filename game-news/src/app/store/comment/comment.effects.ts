@@ -11,6 +11,7 @@ import {
 
 import {
   catchError,
+  delay,
   exhaustMap,
   map,
   of,
@@ -94,27 +95,28 @@ export class CommentEffects {
   private readonly commentService = inject(CommentService);
 
   // ===== Danh sách =====
-  loadComments$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(CommentActions.loadComments),
-      switchMap(({ query }) =>
-        this.commentService.getAll(query).pipe(
-          map((response) =>
-            CommentActions.loadCommentsSuccess({
-              response,
+loadComments$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(CommentActions.loadComments),
+    delay(5000),
+    switchMap(({ query }) =>
+      this.commentService.getAll(query).pipe(
+        map((response) =>
+          CommentActions.loadCommentsSuccess({
+            response,
+          }),
+        ),
+        catchError((error: unknown) =>
+          of(
+            CommentActions.loadCommentsFailure({
+              error: toApiError(error),
             }),
-          ),
-          catchError((error: unknown) =>
-            of(
-              CommentActions.loadCommentsFailure({
-                error: toApiError(error),
-              }),
-            ),
           ),
         ),
       ),
     ),
-  );
+  ),
+);
 
   // ===== Chi tiết =====
   loadCommentById$ = createEffect(() =>

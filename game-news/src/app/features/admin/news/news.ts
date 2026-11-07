@@ -124,7 +124,7 @@ export class News {
     this.platformId,
   );
 
-  readonly PER_PAGE = 10;
+  readonly PER_PAGE = 3;
 
   private readonly API_URL = 'http://localhost:3001';
 
@@ -202,6 +202,8 @@ export class News {
   readonly successMessage = this.store.selectSignal(
     NewsSelectors.selectNewsSuccessMessage,
   );
+
+
 
   readonly countsByFilter = this.store.selectSignal(
     NewsSelectors.selectNewsCountsByFilter,
@@ -486,9 +488,31 @@ export class News {
 
   readonly roleFilter = signal<NewsFilter>('published');
 
-  readonly pagedNews = computed<NewsData[]>(() => {
-    return this.news();
-  });
+ readonly pagedNews = computed<NewsData[]>(() => {
+  const items = this.news();
+
+  console.group(
+    '%c[PAGED NEWS] COMPUTED',
+    'color: #2196f3; font-weight: bold;',
+  );
+
+  console.log('Tổng số bài:', items.length);
+  console.log('Danh sách bài viết:', items);
+
+  console.table(
+    items.map((item) => ({
+      news_id: item.news_id,
+      title: item.title,
+      status: item.status,
+      editor_note: item.editor_note,
+      requirement_note: item.requirement_note,
+    })),
+  );
+
+  console.groupEnd();
+
+  return items;
+});
 
   readonly recordStart = computed(() => {
     if (this.total() === 0) {
@@ -507,54 +531,59 @@ export class News {
     ),
   );
 
-  readonly paginationItems = computed<
-    (number | 'dots')[]
-  >(() => {
-    const total = this.total();
-    const current = this.currentPage();
+readonly paginationItems = computed<
+  (number | 'dots')[]
+>(() => {
+  // Phải sử dụng tổng số trang, không phải tổng số bản ghi
+  const total = this.totalPages();
+  const current = this.currentPage();
 
-    if (total <= 6) {
-      return Array.from(
-        { length: total },
-        (_, index) => index + 1,
-      );
-    }
+  if (total <= 0) {
+    return [];
+  }
 
-    if (current <= 3) {
-      return [
-        1,
-        2,
-        3,
-        4,
-        'dots',
-        total - 1,
-        total,
-      ];
-    }
+  if (total <= 6) {
+    return Array.from(
+      { length: total },
+      (_, index) => index + 1,
+    );
+  }
 
-    if (current >= total - 2) {
-      return [
-        1,
-        2,
-        'dots',
-        total - 3,
-        total - 2,
-        total - 1,
-        total,
-      ];
-    }
-
+  if (current <= 3) {
     return [
       1,
       2,
-      'dots',
-      current - 1,
-      current,
+      3,
+      4,
       'dots',
       total - 1,
       total,
     ];
-  });
+  }
+
+  if (current >= total - 2) {
+    return [
+      1,
+      2,
+      'dots',
+      total - 3,
+      total - 2,
+      total - 1,
+      total,
+    ];
+  }
+
+  return [
+    1,
+    2,
+    'dots',
+    current - 1,
+    current,
+    'dots',
+    total - 1,
+    total,
+  ];
+});
 
   // =====================================================
   // EDITOR / MODALS
@@ -611,24 +640,24 @@ export class News {
       CategoryActions.loadCategoryOptions(),
     );
 
-    this.actions$
-      .pipe(
-        ofType(
-          NewsActions.newsWorkflowSuccess,
-          NewsActions.deleteNewsSuccess,
-          NewsActions.createNewsSuccess,
-          NewsActions.updateNewsSuccess,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((action) => {
-        console.log(
-          '[NEWS] Thao tác thành công:',
-          action.type,
-        );
+    // this.actions$
+    //   .pipe(
+    //     ofType(
+    //       NewsActions.newsWorkflowSuccess,
+    //       NewsActions.deleteNewsSuccess,
+    //       NewsActions.createNewsSuccess,
+    //       NewsActions.updateNewsSuccess,
+    //     ),
+    //     takeUntilDestroyed(this.destroyRef),
+    //   )
+    //   .subscribe((action) => {
+    //     console.log(
+    //       '[NEWS] Thao tác thành công:',
+    //       action.type,
+    //     );
 
-        this.fetchNews();
-      });
+    //     this.fetchNews();
+    //   });
 
     effect(() => {
       const initialized = this.authInitialized();
@@ -1013,7 +1042,9 @@ export class News {
 
     else if (row.status === 'returned') {
       actions.push('view');
-
+ if (isAuthor && hasRequirement) {
+   actions.push('unrequire');
+  }
       if (role === 'author' && isAuthor) {
         actions.push(
           'edit',
@@ -1148,17 +1179,7 @@ export class News {
   // =====================================================
 
   deleteNews(row: NewsData): void {
-    if (!this.isBrowser) {
-      return;
-    }
-
-    const confirmed = window.confirm(
-      `Bạn có chắc muốn xóa bài "${row.title}" không?`,
-    );
-
-    if (!confirmed) {
-      return;
-    }
+ 
 
     this.store.dispatch(
       NewsActions.deleteNews({
@@ -1325,4 +1346,5 @@ export class News {
       (item) => item.tag_id,
     );
   }
+
 }

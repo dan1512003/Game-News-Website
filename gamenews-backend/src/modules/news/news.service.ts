@@ -26,7 +26,6 @@ import { unlink } from 'fs/promises';
 import { basename, join } from 'path';
 import { PublicNewsQueryDto } from './dto/public-news-query.dto/public-news-query.dto.js';
 import { NotificationService } from '../notification/notification.service.js';
-import { NewsView } from '../notification/entities/news-view.entity.js';
 
 @Injectable()
 export class NewsService {
@@ -41,14 +40,37 @@ export class NewsService {
     private readonly blockRepo: Repository<ContentBlockEntity>,
 
     private readonly dataSource: DataSource,
-     private readonly notificationService: NotificationService,
+
+    private readonly notificationService: NotificationService,
   ) {}
 
   // =====================================================
   // HELPERS
   // =====================================================
 
-  private async findOneOrFail(id: string): Promise<NewsEntity> {
+  /**
+   * Trả về lỗi validation theo cấu trúc thống nhất.
+   *
+   * field sử dụng tên thuộc tính trong Entity/DTO.
+   */
+  private throwValidationError(
+    field: string,
+    message: string,
+  ): never {
+    throw new BadRequestException({
+      message: 'Validation failed',
+      errors: [
+        {
+          field,
+          messages: [message],
+        },
+      ],
+    });
+  }
+
+  private async findOneOrFail(
+    id: string,
+  ): Promise<NewsEntity> {
     const news = await this.newsRepo.findOne({
       where: { newsId: id },
       relations: {
@@ -61,7 +83,9 @@ export class NewsService {
     });
 
     if (!news) {
-      throw new NotFoundException('Không tìm thấy bài viết');
+      throw new NotFoundException(
+        'Không tìm thấy bài viết',
+      );
     }
 
     return news;
@@ -129,7 +153,8 @@ export class NewsService {
       }
 
       if (!['draft', 'returned'].includes(news.status)) {
-        throw new BadRequestException(
+        this.throwValidationError(
+          'status',
           'Không thể chỉnh sửa bài viết ở trạng thái này',
         );
       }
@@ -161,7 +186,8 @@ export class NewsService {
     }
 
     if (!['draft', 'processing'].includes(news.status)) {
-      throw new BadRequestException(
+      this.throwValidationError(
+        'status',
         'Không thể xóa bài ở trạng thái này',
       );
     }
@@ -174,17 +200,90 @@ export class NewsService {
    * - Nếu trạng thái thay đổi: xóa editorNote và requirementNote cũ.
    * - Trường hợp returnToAuthor sẽ gán editorNote mới sau khi gọi hàm này.
    */
-  private changeStatus(
-    news: NewsEntity,
-    nextStatus: NewsEntity['status'],
-  ): void {
-    if (news.status === nextStatus) {
-      return;
+private changeStatus(
+  news: NewsEntity,
+  nextStatus: NewsEntity['status'],
+): void {
+  if (news.status === nextStatus) {
+    return;
+  }
+
+  if (
+    nextStatus === 'published' ||
+    nextStatus === 'scheduled'
+  ) {
+    news.requirementNote = null;
+    news.editorNote = null;
+  }
+
+  news.status = nextStatus;
+}
+  /**
+   * Chuẩn hóa nội dung content block.
+   */
+  private sanitizeBlockContent(
+    type: string,
+    content: string,
+    field: string,
+  ): string {
+    if (typeof content !== 'string') {
+      this.throwValidationError(
+        field,
+        'Nội dung block phải là chuỗi',
+      );
     }
 
-    news.editorNote = null;
-    news.requirementNote = null;
-    news.status = nextStatus;
+    // Image/video chỉ lưu URL hoặc đường dẫn.
+    if (type === 'image' || type === 'video') {
+      const value = content.trim();
+
+      if (!value) {
+        this.throwValidationError(
+          field,
+          'URL hình ảnh hoặc video không được để trống',
+        );
+      }
+
+      return value;
+    }
+
+    const allowedTagsByType: Record<string, string[]> = {
+      paragraph: ['strong', 'em', 'u', 'a'],
+      heading1: ['em'],
+      heading2: ['em'],
+      quote: [],
+    };
+
+    const allowedTags = allowedTagsByType[type];
+
+    if (!allowedTags) {
+      this.throwValidationError(
+        field.replace(/\.content$/, '.type'),
+        `Loại content block không hợp lệ: ${type}`,
+      );
+    }
+
+    const cleanContent = sanitizeHtml(content, {
+      allowedTags,
+      allowedAttributes: {
+        a: ['href', 'target', 'rel'],
+      },
+      allowedSchemes: [
+        'http',
+        'https',
+        'mailto',
+      ],
+      allowProtocolRelative: false,
+    });
+
+    if (!cleanContent.trim()) {
+      this.throwValidationError(
+        field,
+        'Nội dung block không hợp lệ',
+      );
+    }
+
+    return cleanContent;
   }
 
   private toResponse(news: NewsEntity) {
@@ -214,18 +313,9 @@ export class NewsService {
       published_at: news.publishedAt,
       scheduled_at: news.scheduledAt,
 
-      // Chỉ hiển thị ghi chú trả bài ở trạng thái returned.
-      editor_note:
-        news.status === 'returned'
-          ? news.editorNote
-          : null,
+  editor_note: news.editorNote,
 
-      // Không hiển thị yêu cầu chỉnh sửa khi bài returned.
-      requirement_note:
-        news.status !== 'returned'
-          ? news.requirementNote
-          : null,
-
+requirement_note: news.requirementNote,
       review_score: news.reviewScore,
 
       news_tags: (news.newsTags ?? []).map((newsTag) => ({
@@ -279,7 +369,10 @@ export class NewsService {
   // FIND ALL
   // =====================================================
 
-  async findAll(query: QueryNewsDto, user: UserEntity) {
+  async findAll(
+    query: QueryNewsDto,
+    user: UserEntity,
+  ) {
     const page = Math.max(
       1,
       Math.trunc(Number(query.page) || 1),
@@ -301,6 +394,7 @@ export class NewsService {
         : rawFilter;
 
     const rawCategoryId = query.categoryId;
+
     const normalizedCategoryId = String(
       rawCategoryId ?? '',
     ).trim();
@@ -438,7 +532,9 @@ export class NewsService {
       .take(limit)
       .getManyAndCount();
 
-    const items = entities.map((news) => this.toResponse(news));
+    const items = entities.map((news) =>
+      this.toResponse(news),
+    );
 
     // 2. Badge filter.
     const filterKeys: NonNullable<QueryNewsDto['filter']>[] = [
@@ -552,13 +648,18 @@ export class NewsService {
   // FIND ONE
   // =====================================================
 
-  async findOne(id: string, user: UserEntity) {
+  async findOne(
+    id: string,
+    user: UserEntity,
+  ) {
     const news = await this.createListQuery()
       .andWhere('news.newsId = :id', { id })
       .getOne();
 
     if (!news) {
-      throw new NotFoundException('Không tìm thấy bài viết');
+      throw new NotFoundException(
+        'Không tìm thấy bài viết',
+      );
     }
 
     return this.toResponse(news);
@@ -567,142 +668,141 @@ export class NewsService {
   // =====================================================
   // CREATE
   // =====================================================
-private sanitizeBlockContent(
-  type: string,
-  content: string,
-): string {
-  if (typeof content !== 'string') {
-    throw new BadRequestException(
-      'Nội dung block phải là chuỗi',
-    );
+async create(
+  dto: CreateNewsDto,
+  user: UserEntity,
+) {
+  const initialStatus = dto.status ?? 'draft';
+
+  const isAuthor = user.role === 'author';
+
+  let reviewerId: string | null = null;
+
+  // Author chỉ được tạo draft hoặc submitted.
+  if (isAuthor) {
+    if (!['draft', 'submitted'].includes(initialStatus)) {
+      throw new ForbiddenException(
+        'Author chỉ được tạo bài viết ở trạng thái bản nháp hoặc chờ duyệt',
+      );
+    }
+  } else {
+    // Các role còn lại phải là staff.
+    this.assertStaff(user);
+
+    // Chỉ gán reviewerId khi trạng thái khác draft và submitted.
+    if (!['draft', 'submitted'].includes(initialStatus)) {
+      reviewerId = user.userId;
+    }
   }
 
-  // Image/video chỉ lưu URL hoặc đường dẫn.
-  if (type === 'image' || type === 'video') {
-    const value = content.trim();
+  // Kiểm tra thời gian lên lịch.
+  let scheduledAt: Date | null = null;
 
-    if (!value) {
-      throw new BadRequestException(
-        'URL hình ảnh hoặc video không được để trống',
+  if (initialStatus === 'scheduled') {
+    if (!dto.scheduledAt) {
+      this.throwValidationError(
+        'scheduledAt',
+        'Vui lòng chọn thời gian lên lịch xuất bản',
       );
     }
 
-    return value;
+    scheduledAt = new Date(dto.scheduledAt);
+
+    if (
+      Number.isNaN(scheduledAt.getTime()) ||
+      scheduledAt.getTime() <= Date.now()
+    ) {
+      this.throwValidationError(
+        'scheduledAt',
+        'Thời gian lên lịch phải ở tương lai',
+      );
+    }
   }
 
-  const allowedTagsByType: Record<string, string[]> = {
-    paragraph: [
-      'strong', // In đậm
-      'em',     // In nghiêng
-      'u',      // Gạch chân
-      'a',      // Liên kết
-    ],
+  const savedNews = await this.dataSource.transaction(
+    async (manager) => {
+      const newsRepo = manager.getRepository(NewsEntity);
+      const tagRepo = manager.getRepository(NewsTagEntity);
+      const blockRepo = manager.getRepository(ContentBlockEntity);
 
-    heading1: [
-      'em',     // Chỉ in nghiêng
-    ],
+      const news = newsRepo.create({
+        title: dto.title,
+        slug: dto.slug,
+        summary: dto.summary ?? null,
+        categoryId: String(dto.categoryId),
 
-    heading2: [
-      'em',     // Chỉ in nghiêng
-    ],
-     quote: [],
-  };
+        authorId: user.userId,
+        reviewerId,
 
-  const allowedTags = allowedTagsByType[type];
+        thumbnail: dto.thumbnail ?? null,
+        status: initialStatus,
+        views: '0',
 
-  if (!allowedTags) {
-    throw new BadRequestException(
-      `Loại content block không hợp lệ: ${type}`,
-    );
-  }
+        publishedAt:
+          initialStatus === 'published'
+            ? new Date()
+            : null,
 
-  const cleanContent = sanitizeHtml(content, {
-    allowedTags,
+        scheduledAt:
+          initialStatus === 'scheduled'
+            ? scheduledAt
+            : null,
 
-    allowedAttributes: {
-      a: ['href', 'target', 'rel'],
+        editorNote: null,
+        requirementNote: null,
+        reviewScore: dto.reviewScore ?? null,
+      });
+
+      const saved = await newsRepo.save(news);
+
+      // Gắn tags.
+      if (dto.tagIds?.length) {
+        const uniqueTagIds = [...new Set(dto.tagIds)];
+
+        await tagRepo.save(
+          uniqueTagIds.map((tagId) =>
+            tagRepo.create({
+              newsId: saved.newsId,
+              tagId: String(tagId),
+            }),
+          ),
+        );
+      }
+
+      // Tạo content blocks.
+      if (dto.contentBlocks?.length) {
+        const blocks = dto.contentBlocks.map(
+          (block, index) =>
+            blockRepo.create({
+              newsId: saved.newsId,
+              type: block.type,
+              content: this.sanitizeBlockContent(
+                block.type,
+                block.content,
+                `contentBlocks[${index}].content`,
+              ),
+              position: block.position,
+            }),
+        );
+
+        await blockRepo.save(blocks);
+      }
+
+      return saved;
     },
+  );
 
-    allowedSchemes: [
-      'http',
-      'https',
-      'mailto',
-    ],
-
-    // Không cho phép URL dạng //example.com.
-    allowProtocolRelative: false,
-  });
-
-  if (!cleanContent.trim()) {
-    throw new BadRequestException(
-      'Nội dung block không hợp lệ',
-    );
-  }
-
-  return cleanContent;
-}
-async create(dto: CreateNewsDto, user: UserEntity) {
-  const savedNews = await this.dataSource.transaction(async (manager) => {
-    const newsRepo = manager.getRepository(NewsEntity);
-    const tagRepo = manager.getRepository(NewsTagEntity);
-    const blockRepo = manager.getRepository(ContentBlockEntity);
-
-    const initialStatus = dto.status ?? 'draft';
-
-    const news = newsRepo.create({
-      title: dto.title,
-      slug: dto.slug,
-      summary: dto.summary ?? null,
-      categoryId: String(dto.categoryId),
-      authorId: user.userId,
-      reviewerId: dto.reviewerId ?? null,
-      thumbnail: dto.thumbnail ?? null,
-      status: initialStatus,
-      views: '0',
-      publishedAt: initialStatus === 'published' ? new Date() : null,
-      scheduledAt: initialStatus === 'scheduled' ? dto.scheduledAt : null,
-      editorNote: null,
-      requirementNote: null,
-      reviewScore: dto.reviewScore ?? null,
-    });
-
-    const saved = await newsRepo.save(news);
-
-    if (dto.tagIds?.length) {
-      const uniqueTagIds = [...new Set(dto.tagIds)];
-
-      await tagRepo.save(
-        uniqueTagIds.map(tagId =>
-          tagRepo.create({
-            newsId: saved.newsId,
-            tagId: String(tagId),
-          }),
-        ),
-      );
-    }
-
-    if (dto.contentBlocks?.length) {
-      const blocks = dto.contentBlocks.map(block =>
-        blockRepo.create({
-          newsId: saved.newsId,
-          type: block.type,
-          content: this.sanitizeBlockContent(block.type, block.content),
-          position: block.position,
-        }),
-      );
-
-      await blockRepo.save(blocks);
-    }
-
-    return saved;
-  });
-
-  // Chỉ thông báo khi bài viết được xuất bản hoặc lên lịch
-  if (savedNews.status === 'published' || savedNews.status === 'scheduled') {
+  // Chỉ thông báo khi bài viết được xuất bản hoặc lên lịch.
+  if (
+    savedNews.status === 'published' ||
+    savedNews.status === 'scheduled'
+  ) {
     await this.notificationService.createActivity(
       'NEWS',
       `${user.username} đã ${
-        savedNews.status === 'published' ? 'xuất bản' : 'lên lịch'
+        savedNews.status === 'published'
+          ? 'xuất bản'
+          : 'lên lịch'
       } bài viết "${savedNews.title}".`,
     );
   }
@@ -713,226 +813,345 @@ async create(dto: CreateNewsDto, user: UserEntity) {
   // UPDATE
   // =====================================================
 
+
+
 async update(
   id: string,
   dto: UpdateNewsDto,
   user: UserEntity,
 ) {
-  const news = await this.findOneOrFail(id);
+  console.log('[UPDATE DTO]', {
+    categoryId: dto.categoryId,
+    type: typeof dto.categoryId,
+  });
 
-  // Kiểm tra quyền sửa theo trạng thái hiện tại.
-  this.assertCanEdit(news, user);
-const previousStatus = news.status;
-const updatedNews = await this.dataSource.transaction(async (manager) => {
-  const repo = manager.getRepository(NewsEntity);
-  const tagRepo = manager.getRepository(NewsTagEntity);
-  const blockRepo = manager.getRepository(ContentBlockEntity);
+  // Lưu trạng thái cũ để kiểm tra thông báo.
+  let previousStatus: NewsEntity['status'] | null = null;
 
-  // Cập nhật thông tin cơ bản
-  if (dto.title !== undefined) {
-    news.title = dto.title;
-  }
+  const updatedNews = await this.dataSource.transaction(
+    async (manager) => {
+      const repo = manager.getRepository(NewsEntity);
+      const tagRepo = manager.getRepository(NewsTagEntity);
+      const blockRepo = manager.getRepository(ContentBlockEntity);
 
-  if (dto.slug !== undefined) {
-    news.slug = dto.slug;
-  }
+      // Lấy Entity trong transaction.
+      const news = await repo.findOne({
+        where: { newsId: id },
+      });
 
-  if (dto.summary !== undefined) {
-    news.summary = dto.summary;
-  }
+      if (!news) {
+        throw new NotFoundException('Không tìm thấy bài viết.');
+      }
 
-  if (dto.categoryId !== undefined) {
-    news.categoryId = String(dto.categoryId);
-  }
+      this.assertCanEdit(news, user);
 
-  if (dto.thumbnail !== undefined) {
-    news.thumbnail = dto.thumbnail;
-  }
+      previousStatus = news.status;
 
-  // Cập nhật điểm đánh giá
-  if (dto.reviewScore !== undefined) {
-    news.reviewScore = dto.reviewScore;
-  }
+      // Cập nhật thông tin cơ bản.
+      if (dto.title !== undefined) {
+        news.title = dto.title;
+      }
 
-  // Chỉ staff mới được đổi status qua update.
-  if (dto.status !== undefined && this.isStaff(user)) {
-    this.changeStatus(news, dto.status);
+      if (dto.slug !== undefined) {
+        news.slug = dto.slug;
+      }
 
-    if (
-      previousStatus !== dto.status &&
-      dto.status === 'published'
-    ) {
-      news.publishedAt = new Date();
-      news.scheduledAt = null;
-    }
-  }
+      if (dto.summary !== undefined) {
+        news.summary = dto.summary;
+      }
 
-  // Lưu thông tin bài viết
-  await repo.save(news);
+      if (dto.categoryId !== undefined) {
+        news.categoryId = String(dto.categoryId);
+      }
 
-  // Cập nhật tags
-  if (dto.tagIds !== undefined) {
-    await tagRepo.delete({ newsId: id });
+      if (dto.thumbnail !== undefined) {
+        news.thumbnail = dto.thumbnail;
+      }
 
-    const uniqueTagIds = [...new Set(dto.tagIds)];
+      if (dto.reviewScore !== undefined) {
+        news.reviewScore = dto.reviewScore;
+      }
 
-    if (uniqueTagIds.length > 0) {
-      await tagRepo.save(
-        uniqueTagIds.map((tagId) =>
-          tagRepo.create({
-            newsId: id,
-            tagId: String(tagId),
-          }),
-        ),
-      );
-    }
-  }
+      // Cập nhật trạng thái.
+      if (dto.status !== undefined && this.isStaff(user)) {
 
-  // Cập nhật content blocks
-  if (dto.contentBlocks !== undefined) {
-    await blockRepo.delete({ newsId: id });
+        // RETURNED: Bắt buộc có ghi chú trả bài.
+        if (dto.status === 'returned') {
+          if (!dto.editorNote?.trim()) {
+            this.throwValidationError(
+              'editorNote',
+              'Ghi chú trả bài không được để trống',
+            );
+          }
+        }
 
-    if (dto.contentBlocks.length > 0) {
-      const blocks = dto.contentBlocks.map((block) =>
-        blockRepo.create({
-          newsId: id,
-          type: block.type,
-          content: this.sanitizeBlockContent(
-            block.type,
-            block.content,
-          ),
-          position: block.position,
-        }),
-      );
+        // SCHEDULED: Bắt buộc có thời gian hợp lệ trong tương lai.
+        if (dto.status === 'scheduled') {
+          if (!dto.scheduledAt) {
+            this.throwValidationError(
+              'scheduledAt',
+              'Vui lòng chọn thời gian lên lịch xuất bản',
+            );
+          }
 
-      await blockRepo.save(blocks);
-    }
-  }
+          const date = new Date(dto.scheduledAt);
 
-  return this.findOneOrFail(id);
-});
+          if (
+            Number.isNaN(date.getTime()) ||
+            date.getTime() <= Date.now()
+          ) {
+            this.throwValidationError(
+              'scheduledAt',
+              'Thời gian lên lịch phải ở tương lai',
+            );
+          }
 
-// Chỉ gửi thông báo khi trạng thái thay đổi sang published hoặc scheduled.
-if (
-  previousStatus !== updatedNews.status &&
-  ['published', 'scheduled'].includes(updatedNews.status)
-) {
-  await this.notificationService.createActivity(
-    'NEWS',
-    `${user.username} đã ${
-      updatedNews.status === 'published'
-        ? 'xuất bản'
-        : 'lên lịch'
-    } bài viết "${updatedNews.title}".`,
+          news.scheduledAt = date;
+        }
+
+        this.changeStatus(news, dto.status);
+
+        // PUBLISHED: Cập nhật thời gian xuất bản.
+        if (
+          previousStatus !== dto.status &&
+          dto.status === 'published'
+        ) {
+          news.publishedAt = new Date();
+          news.scheduledAt = null;
+        }
+
+        // RETURNED: Lưu ghi chú trả bài.
+        if (dto.status === 'returned') {
+          news.editorNote = dto.editorNote!.trim();
+        }
+      }
+
+      console.log('[BEFORE SAVE]', {
+        categoryId: news.categoryId,
+      });
+
+      await repo.save(news);
+
+      console.log('[AFTER SAVE]', {
+        categoryId: news.categoryId,
+      });
+
+      // Cập nhật tags.
+      if (dto.tagIds !== undefined) {
+        await tagRepo.delete({ newsId: id });
+
+        const uniqueTagIds = [...new Set(dto.tagIds)];
+
+        if (uniqueTagIds.length > 0) {
+          await tagRepo.save(
+            uniqueTagIds.map((tagId) =>
+              tagRepo.create({
+                newsId: id,
+                tagId: String(tagId),
+              }),
+            ),
+          );
+        }
+      }
+
+      // Cập nhật content blocks.
+      if (dto.contentBlocks !== undefined) {
+        await blockRepo.delete({ newsId: id });
+
+        if (dto.contentBlocks.length > 0) {
+          const blocks = dto.contentBlocks.map(
+            (block, index) =>
+              blockRepo.create({
+                newsId: id,
+                type: block.type,
+                content: this.sanitizeBlockContent(
+                  block.type,
+                  block.content,
+                  `contentBlocks[${index}].content`,
+                ),
+                position: block.position,
+              }),
+          );
+
+          await blockRepo.save(blocks);
+        }
+      }
+
+      // Truy vấn lại bằng chính transaction manager.
+      return repo.findOneOrFail({
+        where: { newsId: id },
+        relations: {
+          category: true,
+          author: true,
+          reviewer: true,
+          contentBlocks: true,
+          newsTags: true,
+        },
+      });
+    },
   );
+
+  // =====================================================
+  // THÔNG BÁO SAU KHI TRANSACTION HOÀN TẤT
+  // =====================================================
+
+  if (
+    updatedNews &&
+    previousStatus !== updatedNews.status
+  ) {
+    if (updatedNews.status === 'published') {
+      await this.notificationService.createActivity(
+        'NEWS',
+        `${user.username} đã xuất bản bài viết "${updatedNews.title}".`,
+      );
+    }
+
+    if (updatedNews.status === 'scheduled') {
+      await this.notificationService.createActivity(
+        'NEWS',
+        `${user.username} đã lên lịch bài viết "${updatedNews.title}".`,
+      );
+    }
+
+ 
+  }
+
+  return updatedNews;
 }
 
-return updatedNews;
-}
+
 
   // =====================================================
   // REMOVE
   // =====================================================
 
-async remove(id: string, user: UserEntity) {
-  const news = await this.findOneOrFail(id);
+  async remove(
+    id: string,
+    user: UserEntity,
+  ) {
+    const news = await this.findOneOrFail(id);
 
-  this.assertCanDelete(news, user);
+    this.assertCanDelete(news, user);
 
-  // Lấy đường dẫn ảnh trước khi xóa dữ liệu.
-  const imageUrls = [
-    news.thumbnail,
-    ...(news.contentBlocks ?? [])
-      .filter((block) => block.type === 'image')
-      .map((block) => block.content),
-  ];
+    // Lấy đường dẫn ảnh trước khi xóa dữ liệu.
+    const imageUrls = [
+      news.thumbnail,
+      ...(news.contentBlocks ?? [])
+        .filter((block) => block.type === 'image')
+        .map((block) => block.content),
+    ];
 
-  await this.dataSource.transaction(async (manager) => {
-    await manager.delete(ContentBlockEntity, {
-      news: { newsId: news.newsId },
+    await this.dataSource.transaction(async (manager) => {
+      await manager.delete(ContentBlockEntity, {
+        news: { newsId: news.newsId },
+      });
+
+      await manager.delete(CommentEntity, {
+        news: { newsId: news.newsId },
+      });
+
+      await manager.delete(NewsTagEntity, {
+        news: { newsId: news.newsId },
+      });
+
+      await manager.delete(NewsEntity, {
+        newsId: news.newsId,
+      });
     });
 
-    await manager.delete(CommentEntity, {
-      news: { newsId: news.newsId },
-    });
+    // Chỉ xóa file sau khi transaction database thành công.
+    await this.deleteUploadFiles(imageUrls);
 
-    await manager.delete(NewsTagEntity, {
-      news: { newsId: news.newsId },
-    });
-
-    await manager.delete(NewsEntity, {
-      newsId: news.newsId,
-    });
-  });
-
-  // Chỉ xóa file sau khi transaction database thành công.
-  await this.deleteUploadFiles(imageUrls);
-
-  return { message: 'Đã xóa bài viết' };
-}
-
-private getUploadFilePath(url: string | null | undefined): string | null {
-  if (!url) return null;
-
-  // Chỉ xử lý ảnh thuộc thư mục uploads/news.
-  const normalized = url.replace(/\\/g, '/');
-  const match = normalized.match(/(?:^|\/)uploads\/news\/([^/?#]+)$/);
-
-  if (!match) return null;
-
-  const filename = basename(match[1]);
-
-  // Chặn tên file không hợp lệ.
-  if (!filename || filename === '.' || filename === '..') {
-    return null;
+    return {
+      message: 'Đã xóa bài viết',
+    };
   }
 
-  return join(process.cwd(), 'uploads', 'news', filename);
-}
+  private getUploadFilePath(
+    url: string | null | undefined,
+  ): string | null {
+    if (!url) {
+      return null;
+    }
 
-private async deleteUploadFiles(
-  urls: Array<string | null | undefined>,
-): Promise<void> {
-  const paths = new Set(
-    urls
-      .map((url) => this.getUploadFilePath(url))
-      .filter((path): path is string => path !== null),
-  );
+    // Chỉ xử lý ảnh thuộc thư mục uploads/news.
+    const normalized = url.replace(/\\/g, '/');
 
-  await Promise.all(
-    [...paths].map(async (path) => {
-      try {
-        await unlink(path);
-      } catch (error) {
-        // File không tồn tại thì bỏ qua.
-        if (
-          typeof error === 'object' &&
-          error !== null &&
-          'code' in error &&
-          error.code === 'ENOENT'
-        ) {
-          return;
+    const match = normalized.match(
+      /(?:^|\/)uploads\/news\/([^/?#]+)$/,
+    );
+
+    if (!match) {
+      return null;
+    }
+
+    const filename = basename(match[1]);
+
+    // Chặn tên file không hợp lệ.
+    if (
+      !filename ||
+      filename === '.' ||
+      filename === '..'
+    ) {
+      return null;
+    }
+
+    return join(
+      process.cwd(),
+      'uploads',
+      'news',
+      filename,
+    );
+  }
+
+  private async deleteUploadFiles(
+    urls: Array<string | null | undefined>,
+  ): Promise<void> {
+    const paths = new Set(
+      urls
+        .map((url) => this.getUploadFilePath(url))
+        .filter(
+          (path): path is string => path !== null,
+        ),
+    );
+
+    await Promise.all(
+      [...paths].map(async (path) => {
+        try {
+          await unlink(path);
+        } catch (error) {
+          // File không tồn tại thì bỏ qua.
+          if (
+            typeof error === 'object' &&
+            error !== null &&
+            'code' in error &&
+            error.code === 'ENOENT'
+          ) {
+            return;
+          }
+
+          // Ghi nhận lỗi để không âm thầm bỏ sót file.
+          throw error;
         }
-
-        // Ghi nhận lỗi để không âm thầm bỏ sót file.
-        throw error;
-      }
-    }),
-  );
-}
-
+      }),
+    );
+  }
 
   // =====================================================
   // APPLY: SUBMITTED -> PROCESSING
   // =====================================================
 
-  async apply(id: string, user: UserEntity) {
+  async apply(
+    id: string,
+    user: UserEntity,
+  ) {
     this.assertStaff(user);
 
     const news = await this.findOneOrFail(id);
 
     if (news.status !== 'submitted') {
-      throw new BadRequestException(
+      this.throwValidationError(
+        'status',
         'Bài viết không ở trạng thái chờ duyệt',
       );
     }
@@ -947,7 +1166,10 @@ private async deleteUploadFiles(
   // PUBLISH
   // =====================================================
 
-  async publish(id: string, user: UserEntity) {
+  async publish(
+    id: string,
+    user: UserEntity,
+  ) {
     this.assertStaff(user);
 
     const news = await this.findOneOrFail(id);
@@ -957,7 +1179,8 @@ private async deleteUploadFiles(
     } else if (
       !['scheduled', 'draft', 'returned'].includes(news.status)
     ) {
-      throw new BadRequestException(
+      this.throwValidationError(
+        'status',
         'Không thể xuất bản bài viết ở trạng thái này',
       );
     }
@@ -968,21 +1191,24 @@ private async deleteUploadFiles(
     news.scheduledAt = null;
     news.reviewerId = user.userId;
 
-const savedNews = await this.newsRepo.save(news);
+    const savedNews = await this.newsRepo.save(news);
 
-  await this.notificationService.createActivity(
-    'NEWS',
-    `${user.username} đã xuất bản bài viết "${savedNews.title}".`,
-  );
+    await this.notificationService.createActivity(
+      'NEWS',
+      `${user.username} đã xuất bản bài viết "${savedNews.title}".`,
+    );
 
-  return savedNews;
+    return savedNews;
   }
 
   // =====================================================
   // SUBMIT: DRAFT / RETURNED -> SUBMITTED / PROCESSING
   // =====================================================
 
-  async submit(id: string, user: UserEntity) {
+  async submit(
+    id: string,
+    user: UserEntity,
+  ) {
     const news = await this.findOneOrFail(id);
 
     if (news.authorId !== user.userId) {
@@ -992,7 +1218,8 @@ const savedNews = await this.newsRepo.save(news);
     }
 
     if (!['draft', 'returned'].includes(news.status)) {
-      throw new BadRequestException(
+      this.throwValidationError(
+        'status',
         'Chỉ có thể gửi duyệt bài nháp hoặc bài bị trả về',
       );
     }
@@ -1011,7 +1238,10 @@ const savedNews = await this.newsRepo.save(news);
   // UNSUBMIT: SUBMITTED -> DRAFT
   // =====================================================
 
-  async unsubmit(id: string, user: UserEntity) {
+  async unsubmit(
+    id: string,
+    user: UserEntity,
+  ) {
     const news = await this.findOneOrFail(id);
 
     if (
@@ -1024,7 +1254,8 @@ const savedNews = await this.newsRepo.save(news);
     }
 
     if (news.status !== 'submitted') {
-      throw new BadRequestException(
+      this.throwValidationError(
+        'status',
         'Bài viết không ở trạng thái chờ duyệt',
       );
     }
@@ -1034,94 +1265,110 @@ const savedNews = await this.newsRepo.save(news);
     return this.newsRepo.save(news);
   }
 
-  // =====================================================
-  // RETURN: PROCESSING -> RETURNED
-  // =====================================================
 
-  async returnToAuthor(
-    id: string,
-    note: string,
-    user: UserEntity,
-  ) {
-    this.assertStaff(user);
+ // =====================================================
+// RETURN: PROCESSING -> RETURNED
+// =====================================================
 
-    const news = await this.findOneOrFail(id);
+async returnToAuthor(
+  id: string,
+  note: string,
+  user: UserEntity,
+) {
+  this.assertStaff(user);
 
-    this.assertAssignedReviewer(news, user);
+  const news = await this.findOneOrFail(id);
 
-    if (news.status !== 'processing') {
-      throw new BadRequestException(
-        'Chỉ có thể trả bài đang xử lý',
-      );
-    }
+  this.assertAssignedReviewer(news, user);
 
-    if (!note?.trim()) {
-      throw new BadRequestException(
-        'Ghi chú trả bài không được để trống',
-      );
-    }
-
-    this.changeStatus(news, 'returned');
-
-    // Lưu ghi chú trả bài mới.
-    news.editorNote = note.trim();
-
-    // Không giữ yêu cầu chỉnh sửa cũ khi trả bài.
-    news.requirementNote = null;
-
-    return this.newsRepo.save(news);
+  if (news.status !== 'processing') {
+    this.throwValidationError(
+      'status',
+      'Chỉ có thể trả bài đang xử lý',
+    );
   }
 
+  // Kiểm tra editorNote bắt buộc.
+  if (!note?.trim()) {
+    this.throwValidationError(
+      'editorNote',
+      'Ghi chú trả bài không được để trống',
+    );
+  }
+
+  this.changeStatus(news, 'returned');
+
+  // Lưu ghi chú trả bài mới.
+  news.editorNote = note.trim();
+
+  return this.newsRepo.save(news);
+}
   // =====================================================
   // REQUIRE EDIT
   // =====================================================
 
-  async requireEdit(
-    id: string,
-    note: string,
-    user: UserEntity,
+// =====================================================
+// REQUIRE EDIT
+// =====================================================
+
+async requireEdit(
+  id: string,
+  note: string,
+  user: UserEntity,
+) {
+  const news = await this.findOneOrFail(id);
+
+  const isAuthor = news.authorId === user.userId;
+  const isReviewer = news.reviewerId === user.userId;
+
+  let canRequire = false;
+
+  if (
+    news.status === 'published' ||
+    news.status === 'scheduled'
   ) {
-    const news = await this.findOneOrFail(id);
-
-    const isAuthor = news.authorId === user.userId;
-    const isReviewer = news.reviewerId === user.userId;
-
-    let canRequire = false;
-
-    if (
-      news.status === 'published' ||
-      news.status === 'scheduled'
-    ) {
-      canRequire = user.role === 'author' && isAuthor;
-    } else if (news.status === 'processing') {
-      canRequire =
-        isAuthor &&
-        news.reviewerId !== null &&
-        !isReviewer;
-    }
-
-    if (!canRequire) {
-      throw new ForbiddenException(
-        'Bạn không có quyền gửi yêu cầu chỉnh sửa cho bài viết này',
-      );
-    }
-
-    if (!note?.trim()) {
-      throw new BadRequestException(
-        'Nội dung yêu cầu không được để trống',
-      );
-    }
-
-    news.requirementNote = note.trim();
-
-    return this.newsRepo.save(news);
+    canRequire = user.role === 'author' && isAuthor;
+  } else if (news.status === 'processing') {
+    canRequire =
+      isAuthor &&
+      news.reviewerId !== null &&
+      !isReviewer;
   }
 
+  if (!canRequire) {
+    throw new ForbiddenException(
+      'Bạn không có quyền gửi yêu cầu chỉnh sửa cho bài viết này',
+    );
+  }
+
+  // Kiểm tra requirementNote bắt buộc.
+  if (!note?.trim()) {
+    this.throwValidationError(
+      'requirementNote',
+      'Nội dung yêu cầu không được để trống',
+    );
+  }
+
+  // Giới hạn tối đa 3 ký tự.
+  if (note.trim().length > 3) {
+    this.throwValidationError(
+      'requirementNote',
+      'Nội dung yêu cầu không được vượt quá 3 ký tự',
+    );
+  }
+
+  news.requirementNote = note.trim();
+
+  return this.newsRepo.save(news);
+}
   // =====================================================
   // UNREQUIRE
   // =====================================================
 
-  async unrequire(id: string, user: UserEntity) {
+  async unrequire(
+    id: string,
+    user: UserEntity,
+  ) {
     const news = await this.findOneOrFail(id);
 
     const isAuthor = news.authorId === user.userId;
@@ -1170,7 +1417,8 @@ const savedNews = await this.newsRepo.save(news);
     } else if (
       !['draft', 'returned'].includes(news.status)
     ) {
-      throw new BadRequestException(
+      this.throwValidationError(
+        'status',
         'Không thể lên lịch bài này',
       );
     }
@@ -1182,7 +1430,8 @@ const savedNews = await this.newsRepo.save(news);
       Number.isNaN(date.getTime()) ||
       date.getTime() <= Date.now()
     ) {
-      throw new BadRequestException(
+      this.throwValidationError(
+        'scheduledAt',
         'Thời gian lên lịch phải ở tương lai',
       );
     }
@@ -1192,27 +1441,31 @@ const savedNews = await this.newsRepo.save(news);
     news.scheduledAt = date;
     news.reviewerId = user.userId;
 
-     const savedNews = await this.newsRepo.save(news);
+    const savedNews = await this.newsRepo.save(news);
 
-  await this.notificationService.createActivity(
-    'NEWS',
-    `${user.username} đã lên lịch bài viết "${savedNews.title}".`,
-  );
+    await this.notificationService.createActivity(
+      'NEWS',
+      `${user.username} đã lên lịch bài viết "${savedNews.title}".`,
+    );
 
-  return savedNews;
+    return savedNews;
   }
 
   // =====================================================
   // UNSCHEDULE: SCHEDULED -> PROCESSING
   // =====================================================
 
-  async unschedule(id: string, user: UserEntity) {
+  async unschedule(
+    id: string,
+    user: UserEntity,
+  ) {
     this.assertStaff(user);
 
     const news = await this.findOneOrFail(id);
 
     if (news.status !== 'scheduled') {
-      throw new BadRequestException(
+      this.throwValidationError(
+        'status',
         'Bài viết chưa được lên lịch',
       );
     }
@@ -1229,13 +1482,17 @@ const savedNews = await this.newsRepo.save(news);
   // UNPUBLISH: PUBLISHED -> PROCESSING
   // =====================================================
 
-  async unpublish(id: string, user: UserEntity) {
+  async unpublish(
+    id: string,
+    user: UserEntity,
+  ) {
     this.assertStaff(user);
 
     const news = await this.findOneOrFail(id);
 
     if (news.status !== 'published') {
-      throw new BadRequestException(
+      this.throwValidationError(
+        'status',
         'Bài viết chưa được đăng',
       );
     }
@@ -1384,11 +1641,16 @@ const savedNews = await this.newsRepo.save(news);
     };
   }
 
+  // =====================================================
+  // PUBLIC LISTING
+  // =====================================================
 
   /*
-    Danh sách bài viết công khai.
+   * Danh sách bài viết công khai.
    */
-  async getPublicListing(dto: PublicNewsQueryDto) {
+  async getPublicListing(
+    dto: PublicNewsQueryDto,
+  ) {
     const page = this.normalizePage(dto.page);
     const limit = this.normalizeLimit(dto.limit);
     const minScore = this.normalizeScore(dto.minScore);
@@ -1400,13 +1662,15 @@ const savedNews = await this.newsRepo.save(news);
     if (dto.category?.trim()) {
       query.andWhere(
         'category.name = :categoryName',
-        { categoryName: dto.category.trim() },
+        {
+          categoryName: dto.category.trim(),
+        },
       );
     }
 
     if (minScore !== undefined) {
       query.andWhere(
-        'news.reviewScore > = :minScore',
+        'news.reviewScore >= :minScore',
         { minScore },
       );
     }
@@ -1419,7 +1683,9 @@ const savedNews = await this.newsRepo.save(news);
       .getManyAndCount();
 
     return {
-      items: items.map((item) => this.toPublicItem(item)),
+      items: items.map((item) =>
+        this.toPublicItem(item),
+      ),
       total,
       page,
       limit,
@@ -1427,10 +1693,16 @@ const savedNews = await this.newsRepo.save(news);
     };
   }
 
+  // =====================================================
+  // PUBLIC SEARCH
+  // =====================================================
+
   /*
-    Tìm kiếm bài viết.
+   * Tìm kiếm bài viết.
    */
-  async searchPublicNews(dto: PublicNewsQueryDto) {
+  async searchPublicNews(
+    dto: PublicNewsQueryDto,
+  ) {
     const keyword = dto.q?.trim();
 
     if (!keyword) {
@@ -1455,7 +1727,9 @@ const savedNews = await this.newsRepo.save(news);
     if (dto.category?.trim()) {
       baseQuery.andWhere(
         'category.name = :categoryName',
-        { categoryName: dto.category.trim() },
+        {
+          categoryName: dto.category.trim(),
+        },
       );
     }
 
@@ -1485,7 +1759,9 @@ const savedNews = await this.newsRepo.save(news);
       .getRawMany<{ name: string }>();
 
     return {
-      items: items.map((item) => this.toPublicItem(item)),
+      items: items.map((item) =>
+        this.toPublicItem(item),
+      ),
       total,
       page,
       limit,
@@ -1494,8 +1770,12 @@ const savedNews = await this.newsRepo.save(news);
     };
   }
 
+  // =====================================================
+  // TRENDING
+  // =====================================================
+
   /*
-    Danh sách bài thịnh hành theo lượt xem.
+   * Danh sách bài thịnh hành theo lượt xem.
    */
   async getTrending(limit = 5) {
     const safeLimit = Math.min(
@@ -1510,11 +1790,17 @@ const savedNews = await this.newsRepo.save(news);
       .take(safeLimit)
       .getMany();
 
-    return items.map((item) => this.toPublicItem(item));
+    return items.map((item) =>
+      this.toPublicItem(item),
+    );
   }
 
+  // =====================================================
+  // PUBLIC QUERY HELPERS
+  // =====================================================
+
   /*
-    Query dùng chung cho các trang công khai.
+   * Query dùng chung cho các trang công khai.
    */
   private createPublicQuery(): SelectQueryBuilder<NewsEntity> {
     return this.newsRepo
@@ -1603,11 +1889,18 @@ const savedNews = await this.newsRepo.save(news);
     };
   }
 
+  // =====================================================
+  // NORMALIZE VALIDATION
+  // =====================================================
+
   private normalizePage(value?: number): number {
     const page = Number(value ?? 1);
 
     if (!Number.isInteger(page) || page < 1) {
-      throw new BadRequestException('page phải lớn hơn hoặc bằng 1');
+      this.throwValidationError(
+        'page',
+        'page phải là số nguyên lớn hơn hoặc bằng 1',
+      );
     }
 
     return page;
@@ -1617,375 +1910,281 @@ const savedNews = await this.newsRepo.save(news);
     const limit = Number(value ?? 6);
 
     if (!Number.isInteger(limit) || limit < 1) {
-      throw new BadRequestException('limit phải lớn hơn hoặc bằng 1');
+      this.throwValidationError(
+        'limit',
+        'limit phải là số nguyên lớn hơn hoặc bằng 1',
+      );
     }
 
     return Math.min(limit, 20);
   }
 
-  private normalizeScore(value?: number): number | undefined {
+  private normalizeScore(
+    value?: number,
+  ): number | undefined {
     if (value === undefined) {
       return undefined;
     }
 
     const score = Number(value);
 
-    if (!Number.isFinite(score) || score < 0 || score > 10) {
-      throw new BadRequestException(
+    if (
+      !Number.isFinite(score) ||
+      score < 0 ||
+      score > 10
+    ) {
+      this.throwValidationError(
+        'minScore',
         'minScore phải nằm trong khoảng từ 0 đến 10',
       );
     }
 
     return score;
   }
-/**
- * Ghi nhận lượt xem bài viết.
- *
- * Mỗi userId hoặc visitorId chỉ được tính
- * một lượt xem duy nhất cho cùng một bài viết.
- */
-private async recordNewsView(
-  newsId: string,
-  userId: string | null = null,
-): Promise<boolean> {
-  console.log('\n========== RECORD NEWS VIEW ==========');
-  console.log('[recordNewsView] newsId:', newsId);
-  console.log('[recordNewsView] userId:', userId);
-  console.log('[recordNewsView] userId type:', typeof userId);
 
-  // 1. Kiểm tra đăng nhập.
-  if (!userId) {
-    console.warn(
-      '[recordNewsView] Không ghi nhận lượt xem vì userId = null hoặc undefined',
-    );
+  // =====================================================
+  // RECORD NEWS VIEW
+  // =====================================================
 
-    return false;
-  }
+  /**
+   * Ghi nhận lượt xem bài viết.
+   *
+   * Mỗi userId chỉ được tính một lượt xem duy nhất
+   * cho cùng một bài viết.
+   */
+  private async recordNewsView(
+    newsId: string,
+    userId: string | null = null,
+  ): Promise<boolean> {
+    console.log('\n========== RECORD NEWS VIEW ==========');
+    console.log('[recordNewsView] newsId:', newsId);
+    console.log('[recordNewsView] userId:', userId);
+    console.log('[recordNewsView] userId type:', typeof userId);
 
-  try {
-    // 2. Ghi nhận lượt xem trong transaction.
-    const isNewView = await this.dataSource.transaction(
-      async (manager) => {
-        console.log('[recordNewsView] Bắt đầu transaction');
-
-        const result = await manager.query(
-          `
-            INSERT INTO news_views (news_id, user_id)
-            VALUES ($1, $2)
-            ON CONFLICT (news_id, user_id)
-            WHERE user_id IS NOT NULL
-            DO NOTHING
-            RETURNING id
-          `,
-          [newsId, userId],
-        );
-
-        console.log(
-          '[recordNewsView] Kết quả INSERT news_views:',
-          result,
-        );
-
-        // 3. Nếu không có bản ghi mới thì tài khoản đã xem bài viết này.
-        if (result.length === 0) {
-          console.warn(
-            '[recordNewsView] Tài khoản đã xem bài viết này trước đó. Không tăng views.',
-          );
-
-          return false;
-        }
-
-        console.log(
-          '[recordNewsView] Đã tạo lượt xem mới, bắt đầu tăng views',
-        );
-
-        // 4. Tăng tổng lượt xem của bài viết.
-        const updateResult = await manager
-          .getRepository(NewsEntity)
-          .increment(
-            { newsId },
-            'views',
-            1,
-          );
-
-        console.log(
-          '[recordNewsView] Kết quả tăng views:',
-          updateResult,
-        );
-
-        console.log(
-          '[recordNewsView] Transaction hoàn tất thành công',
-        );
-
-        return true;
-      },
-    );
-
-    console.log('[recordNewsView] isNewView:', isNewView);
-
-    // 5. Chỉ cập nhật thống kê khi có lượt xem mới.
-    if (isNewView) {
-      console.log(
-        '[recordNewsView] Gửi cập nhật daily views',
+    // 1. Kiểm tra đăng nhập.
+    if (!userId) {
+      console.warn(
+        '[recordNewsView] Không ghi nhận lượt xem vì userId = null hoặc undefined',
       );
 
-      await this.notificationService.updateDailyViews();
+      return false;
+    }
+
+    try {
+      // 2. Ghi nhận lượt xem trong transaction.
+      const isNewView = await this.dataSource.transaction(
+        async (manager) => {
+          console.log(
+            '[recordNewsView] Bắt đầu transaction',
+          );
+
+          const result = await manager.query(
+            `
+              INSERT INTO news_views (news_id, user_id)
+              VALUES ($1, $2)
+              ON CONFLICT (news_id, user_id)
+              WHERE user_id IS NOT NULL
+              DO NOTHING
+              RETURNING id
+            `,
+            [newsId, userId],
+          );
+
+          console.log(
+            '[recordNewsView] Kết quả INSERT news_views:',
+            result,
+          );
+
+          // 3. Nếu không có bản ghi mới thì tài khoản đã xem bài viết này.
+          if (result.length === 0) {
+            console.warn(
+              '[recordNewsView] Tài khoản đã xem bài viết này trước đó. Không tăng views.',
+            );
+
+            return false;
+          }
+
+          console.log(
+            '[recordNewsView] Đã tạo lượt xem mới, bắt đầu tăng views',
+          );
+
+          // 4. Tăng tổng lượt xem của bài viết.
+          const updateResult = await manager
+            .getRepository(NewsEntity)
+            .increment(
+              { newsId },
+              'views',
+              1,
+            );
+
+          console.log(
+            '[recordNewsView] Kết quả tăng views:',
+            updateResult,
+          );
+
+          console.log(
+            '[recordNewsView] Transaction hoàn tất thành công',
+          );
+
+          return true;
+        },
+      );
 
       console.log(
-        '[recordNewsView] Đã gọi updateDailyViews thành công',
+        '[recordNewsView] isNewView:',
+        isNewView,
+      );
+
+      // 5. Chỉ cập nhật thống kê khi có lượt xem mới.
+      if (isNewView) {
+        console.log(
+          '[recordNewsView] Gửi cập nhật daily views',
+        );
+
+        await this.notificationService.updateDailyViews();
+
+        console.log(
+          '[recordNewsView] Đã gọi updateDailyViews thành công',
+        );
+      }
+
+      console.log(
+        '========== END RECORD NEWS VIEW ==========\n',
+      );
+
+      return isNewView;
+    } catch (error) {
+      console.error(
+        '[recordNewsView] LỖI KHI GHI NHẬN LƯỢT XEM:',
+        error,
+      );
+
+      throw error;
+    }
+  }
+
+  // =====================================================
+  // FIND PUBLIC DETAIL
+  // =====================================================
+
+  async findDetail(
+    id: string,
+    userId: string | null = null,
+  ) {
+    console.log('\n========== FIND NEWS DETAIL ==========');
+    console.log('[findDetail] id:', id);
+    console.log('[findDetail] userId nhận được:', userId);
+    console.log('[findDetail] userId type:', typeof userId);
+
+    // 1. Kiểm tra ID.
+    if (!/^[1-9]\d*$/.test(id)) {
+      console.warn(
+        '[findDetail] ID bài viết không hợp lệ:',
+        id,
+      );
+
+      throw new NotFoundException(
+        'ID bài viết không hợp lệ',
       );
     }
 
-    console.log('========== END RECORD NEWS VIEW ==========\n');
+    // 2. Tìm bài viết.
+    const news = await this.newsRepo.findOne({
+      where: {
+        newsId: id,
+        status: 'published',
+      },
+      relations: {
+        author: true,
+        category: true,
+        newsTags: {
+          tag: true,
+        },
+      },
+    });
 
-    return isNewView;
-  } catch (error) {
-    console.error(
-      '[recordNewsView] LỖI KHI GHI NHẬN LƯỢT XEM:',
-      error,
+    if (!news) {
+      console.warn(
+        '[findDetail] Không tìm thấy bài viết:',
+        id,
+      );
+
+      throw new NotFoundException(
+        'Không tìm thấy bài viết',
+      );
+    }
+
+    console.log(
+      '[findDetail] Tìm thấy bài viết:',
+      news.newsId,
     );
 
-    throw error;
-  }
-}
-async findDetail(
-  id: string,
-  userId: string | null = null,
-) {
-  console.log('\n========== FIND NEWS DETAIL ==========');
-  console.log('[findDetail] id:', id);
-  console.log('[findDetail] userId nhận được:', userId);
-  console.log('[findDetail] userId type:', typeof userId);
+    console.log(
+      '[findDetail] Trước khi ghi lượt xem:',
+      news.views,
+    );
 
-  // 1. Kiểm tra ID.
-  if (!/^[1-9]\d*$/.test(id)) {
-    console.warn('[findDetail] ID bài viết không hợp lệ:', id);
+    // 3. Ghi nhận lượt xem theo tài khoản.
+    const isNewView = await this.recordNewsView(
+      news.newsId,
+      userId,
+    );
 
-    throw new NotFoundException('ID bài viết không hợp lệ');
-  }
+    console.log(
+      '[findDetail] Kết quả ghi nhận lượt xem:',
+      isNewView,
+    );
 
-  // 2. Tìm bài viết.
-  const news = await this.newsRepo.findOne({
-    where: {
-      newsId: id,
-      status: 'published',
-    },
-    relations: {
-      author: true,
-      category: true,
-      newsTags: {
-        tag: true,
+    // 4. Lấy tổng lượt xem mới nhất.
+    const updatedNews = await this.newsRepo.findOne({
+      where: {
+        newsId: id,
       },
-    },
-  });
-
-  if (!news) {
-    console.warn('[findDetail] Không tìm thấy bài viết:', id);
-
-    throw new NotFoundException('Không tìm thấy bài viết');
-  }
-
-  console.log('[findDetail] Tìm thấy bài viết:', news.newsId);
-  console.log('[findDetail] Trước khi ghi lượt xem:', news.views);
-
-  // 3. Ghi nhận lượt xem theo tài khoản.
-  const isNewView = await this.recordNewsView(
-    news.newsId,
-    userId,
-  );
-
-  console.log('[findDetail] Kết quả ghi nhận lượt xem:', isNewView);
-
-  // 4. Lấy tổng lượt xem mới nhất.
-  const updatedNews = await this.newsRepo.findOne({
-    where: {
-      newsId: id,
-    },
-    select: {
-      newsId: true,
-      views: true,
-    },
-  });
-
-  console.log(
-    '[findDetail] Views sau khi ghi nhận:',
-    updatedNews?.views,
-  );
-
-  // 5. Lấy nội dung bài viết.
-  const blocks = await this.blockRepo.find({
-    where: {
-      newsId: id,
-    },
-    order: {
-      position: 'ASC',
-      blockId: 'ASC',
-    },
-  });
-
-  console.log('[findDetail] Số lượng content blocks:', blocks.length);
-  console.log('========== END FIND NEWS DETAIL ==========\n');
-
-  // 6. Trả về dữ liệu.
-  return {
-    id: String(news.newsId),
-    title: news.title,
-    slug: news.slug,
-    summary: news.summary,
-    thumbnail: news.thumbnail,
-    status: news.status,
-
-    views: Number(updatedNews?.views ?? news.views ?? 0),
-
-    reviewScore: news.reviewScore,
-    publishedAt: news.publishedAt,
-
-    author: news.author
-      ? {
-          id: String(news.author.userId),
-          username: news.author.username,
-        }
-      : null,
-
-    category: news.category
-      ? {
-          id: String(news.category.categoryId),
-          name: news.category.name,
-        }
-      : null,
-
-    tags: (news.newsTags ?? [])
-      .filter((newsTag) => newsTag.tag)
-      .map((newsTag) => ({
-        id: String(newsTag.tag.tagId),
-        name: newsTag.tag.name,
-      })),
-
-    contentBlocks: blocks.map((block) => ({
-      id: String(block.blockId),
-      type: block.type,
-      content: block.content,
-      position: block.position,
-    })),
-  };
-}
-async findRelated(
-  id: string,
-  page = 1,
-  limit = 6,
-) {
-  if (!/^[1-9]\d*$/.test(id)) {
-    throw new NotFoundException('ID bài viết không hợp lệ');
-  }
-
-  page = Math.max(1, Math.floor(Number(page) || 1));
-  limit = Math.min(
-    50,
-    Math.max(1, Math.floor(Number(limit) || 6)),
-  );
-
-  const currentNews = await this.newsRepo.findOne({
-    where: {
-      newsId: id,
-      status: 'published',
-    },
-    relations: {
-      newsTags: {
-        tag: true,
+      select: {
+        newsId: true,
+        views: true,
       },
-    },
-  });
+    });
 
-  if (!currentNews) {
-    throw new NotFoundException('No find News');
-  }
+    console.log(
+      '[findDetail] Views sau khi ghi nhận:',
+      updatedNews?.views,
+    );
 
-  const tagIds = (currentNews.newsTags ?? [])
-    .filter((newsTag) => newsTag.tag)
-    .map((newsTag) => newsTag.tag.tagId);
+    // 5. Lấy nội dung bài viết.
+    const blocks = await this.blockRepo.find({
+      where: {
+        newsId: id,
+      },
+      order: {
+        position: 'ASC',
+        blockId: 'ASC',
+      },
+    });
 
-  const baseQuery = () =>
-    this.newsRepo
-      .createQueryBuilder('news')
-      .where('news.status = :status', {
-        status: 'published',
-      })
-      .andWhere('news.categoryId = :categoryId', {
-        categoryId: currentNews.categoryId,
-      })
-      .andWhere('news.newsId != :currentId', {
-        currentId: id,
-      });
+    console.log(
+      '[findDetail] Số lượng content blocks:',
+      blocks.length,
+    );
 
-  const total = await baseQuery().getCount();
+    console.log(
+      '========== END FIND NEWS DETAIL ==========\n',
+    );
 
-  const query = baseQuery()
-    .leftJoin('news.newsTags', 'relatedNewsTag');
-
-  if (tagIds.length > 0) {
-    query
-      .addSelect(
-        `COUNT(
-          DISTINCT CASE
-            WHEN "relatedNewsTag"."tag_id" IN (:...tagIds)
-            THEN "relatedNewsTag"."tag_id"
-          END
-        )`,
-        'matchedTagCount',
-      )
-      .setParameter('tagIds', tagIds)
-      .groupBy('news.newsId')
-      .orderBy('"matchedTagCount"', 'DESC');
-  } else {
-    query
-      .addSelect('0', 'matchedTagCount')
-      .groupBy('news.newsId');
-  }
-
-  query
-    .addOrderBy('news.publishedAt', 'DESC', 'NULLS LAST')
-    .addOrderBy('news.newsId', 'DESC')
-    .offset((page - 1) * limit)
-    .limit(limit);
-
-  const { entities } = await query.getRawAndEntities();
-
-  const itemIds = entities.map((item) => item.newsId);
-
-  const detailedItems = itemIds.length
-    ? await this.newsRepo.find({
-        where: itemIds.map((newsId) => ({
-          newsId,
-          status: 'published',
-        })),
-        relations: {
-          author: true,
-          category: true,
-          newsTags: {
-            tag: true,
-          },
-        },
-      })
-    : [];
-
-
-  const itemMap = new Map(
-    detailedItems.map((item) => [
-      String(item.newsId),
-      item,
-    ]),
-  );
-
-  const orderedItems = entities
-    .map((item) => itemMap.get(String(item.newsId)))
-    .filter((item) => item !== undefined);
-
-  return {
-    items: orderedItems.map((news) => ({
+    // 6. Trả về dữ liệu.
+    return {
       id: String(news.newsId),
       title: news.title,
       slug: news.slug,
       summary: news.summary,
       thumbnail: news.thumbnail,
+      status: news.status,
+
+      views: Number(
+        updatedNews?.views ?? news.views ?? 0,
+      ),
+
+      reviewScore: news.reviewScore,
       publishedAt: news.publishedAt,
 
       author: news.author
@@ -2008,12 +2207,182 @@ async findRelated(
           id: String(newsTag.tag.tagId),
           name: newsTag.tag.name,
         })),
-    })),
 
-    page,
-    limit,
-    total,
-    totalPages: Math.ceil(total / limit),
-  };
-}
+      contentBlocks: blocks.map((block) => ({
+        id: String(block.blockId),
+        type: block.type,
+        content: block.content,
+        position: block.position,
+      })),
+    };
+  }
+
+  // =====================================================
+  // FIND RELATED NEWS
+  // =====================================================
+
+  async findRelated(
+    id: string,
+    page = 1,
+    limit = 6,
+  ) {
+    if (!/^[1-9]\d*$/.test(id)) {
+      throw new NotFoundException(
+        'ID bài viết không hợp lệ',
+      );
+    }
+
+    page = Math.max(
+      1,
+      Math.floor(Number(page) || 1),
+    );
+
+    limit = Math.min(
+      50,
+      Math.max(
+        1,
+        Math.floor(Number(limit) || 6),
+      ),
+    );
+
+    const currentNews = await this.newsRepo.findOne({
+      where: {
+        newsId: id,
+        status: 'published',
+      },
+      relations: {
+        newsTags: {
+          tag: true,
+        },
+      },
+    });
+
+    if (!currentNews) {
+      throw new NotFoundException('No find News');
+    }
+
+    const tagIds = (currentNews.newsTags ?? [])
+      .filter((newsTag) => newsTag.tag)
+      .map((newsTag) => newsTag.tag.tagId);
+
+    const baseQuery = () =>
+      this.newsRepo
+        .createQueryBuilder('news')
+        .where('news.status = :status', {
+          status: 'published',
+        })
+        .andWhere('news.categoryId = :categoryId', {
+          categoryId: currentNews.categoryId,
+        })
+        .andWhere('news.newsId != :currentId', {
+          currentId: id,
+        });
+
+    const total = await baseQuery().getCount();
+
+    const query = baseQuery()
+      .leftJoin('news.newsTags', 'relatedNewsTag');
+
+    if (tagIds.length > 0) {
+      query
+        .addSelect(
+          `COUNT(
+            DISTINCT CASE
+              WHEN "relatedNewsTag"."tag_id" IN (:...tagIds)
+              THEN "relatedNewsTag"."tag_id"
+            END
+          )`,
+          'matchedTagCount',
+        )
+        .setParameter('tagIds', tagIds)
+        .groupBy('news.newsId')
+        .orderBy('"matchedTagCount"', 'DESC');
+    } else {
+      query
+        .addSelect('0', 'matchedTagCount')
+        .groupBy('news.newsId');
+    }
+
+    query
+      .addOrderBy(
+        'news.publishedAt',
+        'DESC',
+        'NULLS LAST',
+      )
+      .addOrderBy('news.newsId', 'DESC')
+      .offset((page - 1) * limit)
+      .limit(limit);
+
+    const { entities } = await query.getRawAndEntities();
+
+    const itemIds = entities.map(
+      (item) => item.newsId,
+    );
+
+    const detailedItems = itemIds.length
+      ? await this.newsRepo.find({
+          where: itemIds.map((newsId) => ({
+            newsId,
+            status: 'published',
+          })),
+          relations: {
+            author: true,
+            category: true,
+            newsTags: {
+              tag: true,
+            },
+          },
+        })
+      : [];
+
+    const itemMap = new Map(
+      detailedItems.map((item) => [
+        String(item.newsId),
+        item,
+      ]),
+    );
+
+    const orderedItems = entities
+      .map((item) =>
+        itemMap.get(String(item.newsId)),
+      )
+      .filter((item) => item !== undefined);
+
+    return {
+      items: orderedItems.map((news) => ({
+        id: String(news.newsId),
+        title: news.title,
+        slug: news.slug,
+        summary: news.summary,
+        thumbnail: news.thumbnail,
+        publishedAt: news.publishedAt,
+
+        author: news.author
+          ? {
+              id: String(news.author.userId),
+              username: news.author.username,
+            }
+          : null,
+
+        category: news.category
+          ? {
+              id: String(news.category.categoryId),
+              name: news.category.name,
+            }
+          : null,
+
+        tags: (news.newsTags ?? [])
+          .filter((newsTag) => newsTag.tag)
+          .map((newsTag) => ({
+            id: String(newsTag.tag.tagId),
+            name: newsTag.tag.name,
+          })),
+      })),
+
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
 }

@@ -1,394 +1,654 @@
 
-<section
-  class="category-hero"
-  [style.--accent]="meta.accent"
-  [class.review-hero]="isReviews"
->
-  <div class="hero-background">
-    @if (getHeroImage()) {
-      <img
-        [src]="getHeroImage()"
-        [alt]="meta.label"
-      />
-    }
+@if (pageLoading()) {
+
+ 
+
+  <div
+    class="full-page-state"
+    role="status"
+    aria-live="polite"
+  >
+    <div class="loading-spinner"></div>
+
+    <h3>Đang tải dữ liệu</h3>
+
+    <p>
+      Vui lòng chờ trong giây lát...
+    </p>
   </div>
 
-  <div class="hero-overlay"></div>
-  <div class="hero-accent"></div>
+} @else if (pageError(); as error) {
 
-  <div class="hero-container">
-    <div class="hero-content">
-      <div class="hero-label-row">
-        <span
-          class="hero-icon"
-          [class.review-icon]="isReviews"
-        >
-          {{ meta.icon }}
-        </span>
+ 
 
-        <span
-          class="hero-label"
-          [style.background-color]="meta.accent"
-          [class.review-label]="isReviews"
-        >
-          {{ meta.label }}
-        </span>
-      </div>
-
-      <h1>
-        @if (isReviews) {
-          ĐÁNH GIÁ GAME
-        } @else {
-          {{ meta.label }}
-        }
-      </h1>
-
-      <p>{{ meta.description }}</p>
+  <div
+    class="full-page-state error-state"
+    role="alert"
+    aria-live="assertive"
+  >
+    <div class="state-icon error-icon">
+      !
     </div>
+
+    <div class="state-code">
+      {{ error.status ?? 'ERROR' }}
+    </div>
+
+    <h3>
+      Không thể tải dữ liệu
+    </h3>
+
+    <p>
+      {{ error.message }}
+    </p>
   </div>
-</section>
 
-<main class="listing-container">
-  <div class="listing-layout">
-    <section class="listing-content">
+} @else {
 
-      @if (isReviews) {
-        <div class="score-filter">
-          <span class="filter-label">Lọc theo điểm:</span>
+  <!-- =====================================================
+       CATEGORY HERO
+       ===================================================== -->
 
-          <div class="filter-buttons">
-            @for (filter of SCORE_FILTERS; track filter) {
-              <button
-                type="button"
-                class="filter-button"
-                [class.active]="scoreFilter === filter"
-                [style.--accent]="meta.accent"
-                (click)="changeFilter(filter)"
-              >
-                {{ filter }}
-              </button>
-            }
-          </div>
-        </div>
+  <section
+    class="category-hero"
+    [style.--accent]="meta.accent"
+    [class.review-hero]="isReviews"
+  >
+
+    <div class="hero-background">
+
+      @if (getHeroImage()) {
+        <img
+          [src]="getHeroImage()"
+          [alt]="meta.label"
+        />
       }
 
-      <div class="section-heading">
-        <h2>
+    </div>
+
+    <div class="hero-overlay"></div>
+
+    <div class="hero-accent"></div>
+
+    <div class="hero-container">
+
+      <div class="hero-content">
+
+        <div class="hero-label-row">
+
           <span
-            class="section-heading-bar"
+            class="hero-icon"
+            [class.review-icon]="isReviews"
+          >
+            {{ meta.icon }}
+          </span>
+
+          <span
+            class="hero-label"
             [style.background-color]="meta.accent"
-          ></span>
+            [class.review-label]="isReviews"
+          >
+            {{ meta.label }}
+          </span>
 
+        </div>
+
+        <h1>
           @if (isReviews) {
-            Tất Cả Đánh Giá
+            ĐÁNH GIÁ GAME
           } @else {
-            Tin {{ meta.label }}
+            {{ meta.label }}
           }
-        </h2>
+        </h1>
 
-        <span class="section-heading-sub">
-          {{ totalItems }}
-          {{ isReviews ? 'bài đánh giá' : 'bài viết' }}
+        <p>
+          {{ meta.description }}
+        </p>
 
-          @if (totalPages > 1) {
-            · Trang {{ page }}/{{ totalPages }}
-          }
-        </span>
-
-        <div class="section-heading-line"></div>
       </div>
 
-      @if (loading()) {
-        <div class="empty-state">
-          <p>Đang tải bài viết...</p>
-        </div>
-      } @else if (error()) {
-        <div class="empty-state">
-          <h3>Không thể tải bài viết</h3>
-          <p>{{ error() }}</p>
-        </div>
-      } @else if (filteredArticles.length > 0) {
+    </div>
 
-        <div class="news-grid">
-          @for (
-            article of paginatedArticles;
-            track trackByNews($index, article)
-          ) {
-            <a
-              class="news-card-link"
-              [routerLink]="['/bai-viet', article.newsId]"
-            >
-              <article class="news-card">
-                <div class="news-image">
-                  <img
-                    [src]="getThumbnailUrl(article.thumbnail)"
-                    [alt]="article.title"
-                    loading="lazy"
-                  />
+  </section>
 
-                  <div class="news-image-gradient"></div>
+  <!-- =====================================================
+       MAIN CONTENT
+       ===================================================== -->
 
-                  <div class="news-top">
-                    <span class="category-badge">
-                      {{ getCategory(article) }}
-                    </span>
-                  </div>
+  <main class="listing-container">
 
-                  @if (
-                    isReviews &&
-                    getReviewScore(article) !== null
-                  ) {
-                    <div
-                      class="score-badge"
-                      [style.background-color]="scoreColor(getReviewScore(article)!)"
-                    >
-                      <strong>
-                        {{ getReviewScore(article) }}
-                      </strong>
-                      <span>/10</span>
-                    </div>
-                  }
-                </div>
+    <div class="listing-layout">
 
-                <div class="news-card-content">
-                  <h3>{{ article.title }}</h3>
+      <!-- =================================================
+           LISTING CONTENT
+           ================================================= -->
 
-                  @if (article.summary) {
-                    <p class="news-excerpt">
-                      {{ article.summary }}
-                    </p>
-                  }
+      <section class="listing-content">
 
-                  <div class="news-meta">
-                    <div class="news-author">
-                      @if (getAuthor(article)) {
-                        <span class="author">
-                          {{ getAuthor(article) }}
-                        </span>
-                      }
+        <!-- ===============================================
+             REVIEW FILTER
+             =============================================== -->
 
-                      @if (
-                        getAuthor(article) &&
-                        article.publishedAt
-                      ) {
-                        <span class="meta-dot">·</span>
-                      }
+        @if (isReviews) {
 
-                      @if (article.publishedAt) {
-                        <span>
-                          {{ getDate(article.publishedAt) }}
-                        </span>
-                      }
-                    </div>
+          <div class="score-filter">
 
-                    <div class="views">
-                      <svg
-                        width="11"
-                        height="11"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        aria-hidden="true"
-                      >
-                        <path
-                          d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"
-                        />
-                        <circle cx="12" cy="12" r="3" />
-                      </svg>
+            <span class="filter-label">
+              Lọc theo điểm:
+            </span>
 
-                      <span>
-                        {{ getViews(article.views) }}
-                      </span>
-                    </div>
-                  </div>
+            <div class="filter-buttons">
 
-                  @if (
-                    isReviews &&
-                    getReviewScore(article) !== null
-                  ) {
-                    <div
-                      class="review-score-label"
-                      [style.color]="scoreColor(getReviewScore(article)!)"
-                    >
-                      {{ scoreLabel(getReviewScore(article)!) }}
-                    </div>
-                  }
-                </div>
-              </article>
-            </a>
-          }
-        </div>
-
-        @if (totalPages > 1) {
-          <nav
-            class="pagination"
-            aria-label="Phân trang"
-          >
-            <button
-              type="button"
-              class="pagination-arrow"
-              [disabled]="page === 1"
-              (click)="goTo(page - 1)"
-              aria-label="Trang trước"
-            >
-              ‹
-            </button>
-
-            <div class="pagination-numbers">
               @for (
-                p of paginationPages;
-                track trackByPage($index, p)
+                filter of SCORE_FILTERS;
+                track filter
               ) {
-                @if (p === '...') {
-                  <span class="pagination-dots">...</span>
-                } @else {
-                  <button
-                    type="button"
-                    class="pagination-number"
-                    [class.active]="p === page"
-                    [style.--accent]="meta.accent"
-                    [attr.aria-current]="p === page ? 'page' : null"
-                    (click)="goTo(+p)"
-                  >
-                    {{ p }}
-                  </button>
-                }
+
+                <button
+                  type="button"
+                  class="filter-button"
+                  [class.active]="scoreFilter === filter"
+                  [style.--accent]="meta.accent"
+                  (click)="changeFilter(filter)"
+                >
+                  {{ filter }}
+                </button>
+
               }
+
             </div>
 
-            <button
-              type="button"
-              class="pagination-arrow"
-              [disabled]="page === totalPages"
-              (click)="goTo(page + 1)"
-              aria-label="Trang sau"
-            >
-              ›
-            </button>
-          </nav>
+          </div>
+
         }
 
-      } @else {
-        <div class="empty-state">
-          <div class="empty-icon">
+        <!-- ===============================================
+             SECTION HEADING
+             =============================================== -->
+
+        <div class="section-heading">
+
+          <h2>
+
+            <span
+              class="section-heading-bar"
+              [style.background-color]="meta.accent"
+            ></span>
+
             @if (isReviews) {
-              ★
+              Tất Cả Đánh Giá
             } @else {
-              📰
+              Tin {{ meta.label }}
             }
+
+          </h2>
+
+          <span class="section-heading-sub">
+
+            {{ totalItems }}
+
+            {{ isReviews ? 'bài đánh giá' : 'bài viết' }}
+
+            @if (totalPages > 1) {
+              · Trang {{ page }}/{{ totalPages }}
+            }
+
+          </span>
+
+          <div class="section-heading-line"></div>
+
+        </div>
+
+        <!-- ===============================================
+             NEWS LIST
+             =============================================== -->
+
+        @if (filteredArticles.length > 0) {
+
+          <div class="news-grid">
+
+            @for (
+              article of paginatedArticles;
+              track trackByNews($index, article)
+            ) {
+
+              <a
+                class="news-card-link"
+                [routerLink]="[
+                  '/bai-viet',
+                  article.newsId
+                ]"
+              >
+
+                <article class="news-card">
+
+                  <!-- IMAGE -->
+
+                  <div class="news-image">
+
+                    <img
+                      [src]="getThumbnailUrl(article.thumbnail)"
+                      [alt]="article.title"
+                      loading="lazy"
+                    />
+
+                    <div class="news-image-gradient"></div>
+
+                    <div class="news-top">
+
+                      <span class="category-badge">
+                        {{ getCategory(article) }}
+                      </span>
+
+                    </div>
+
+                    <!-- REVIEW SCORE -->
+
+                    @if (
+                      isReviews &&
+                      getReviewScore(article) !== null
+                    ) {
+
+                      <div
+                        class="score-badge"
+                        [style.background-color]="
+                          scoreColor(getReviewScore(article)!)
+                        "
+                      >
+
+                        <strong>
+                          {{ getReviewScore(article) }}
+                        </strong>
+
+                        <span>/10</span>
+
+                      </div>
+
+                    }
+
+                  </div>
+
+                  <!-- CONTENT -->
+
+                  <div class="news-card-content">
+
+                    <h3>
+                      {{ article.title }}
+                    </h3>
+
+                    @if (article.summary) {
+
+                      <p class="news-excerpt">
+                        {{ article.summary }}
+                      </p>
+
+                    }
+
+                    <!-- META -->
+
+                    <div class="news-meta">
+
+                      <div class="news-author">
+
+                        @if (getAuthor(article)) {
+
+                          <span class="author">
+                            {{ getAuthor(article) }}
+                          </span>
+
+                        }
+
+                        @if (
+                          getAuthor(article) &&
+                          article.publishedAt
+                        ) {
+
+                          <span class="meta-dot">
+                            ·
+                          </span>
+
+                        }
+
+                        @if (article.publishedAt) {
+
+                          <span class="published-date">
+                            {{ getDate(article.publishedAt) }}
+                          </span>
+
+                        }
+
+                      </div>
+
+                      <div class="views">
+
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          aria-hidden="true"
+                        >
+
+                          <path
+                            d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"
+                          />
+
+                          <circle
+                            cx="12"
+                            cy="12"
+                            r="3"
+                          />
+
+                        </svg>
+
+                        <span>
+                          {{ getViews(article.views) }}
+                        </span>
+
+                      </div>
+
+                    </div>
+
+                    <!-- REVIEW LABEL -->
+
+                    @if (
+                      isReviews &&
+                      getReviewScore(article) !== null
+                    ) {
+
+                      <div
+                        class="review-score-label"
+                        [style.color]="
+                          scoreColor(getReviewScore(article)!)
+                        "
+                      >
+                        {{ scoreLabel(getReviewScore(article)!) }}
+                      </div>
+
+                    }
+
+                  </div>
+
+                </article>
+
+              </a>
+
+            }
+
           </div>
 
-          <h3>
-            @if (isReviews) {
-              Chưa có bài đánh giá nào
-            } @else {
-              Chưa có bài viết
-            }
-          </h3>
+          <!-- =============================================
+               PAGINATION
+               ============================================= -->
 
-          <p>
-            @if (isReviews) {
-              Hiện chưa có bài viết nào có điểm đánh giá.
-            } @else {
-              Chưa có bài viết trong danh mục này.
-            }
-          </p>
+          @if (totalPages > 1) {
 
-          @if (isReviews && scoreFilter !== 'Tất cả') {
-            <button
-              type="button"
-              class="reset-filter-button"
-              [style.--accent]="meta.accent"
-              (click)="changeFilter('Tất cả')"
+            <nav
+              class="pagination"
+              aria-label="Phân trang"
             >
-              Xem tất cả đánh giá
-            </button>
-          }
-        </div>
-      }
 
-      <section class="newsletter">
-        <div class="newsletter-content">
-          <div class="newsletter-title-row">
-            <span></span>
-            <span>Newsletter</span>
+              <button
+                type="button"
+                class="pagination-arrow"
+                [disabled]="page === 1"
+                (click)="goTo(page - 1)"
+                aria-label="Trang trước"
+              >
+                ‹
+              </button>
+
+              <div class="pagination-numbers">
+
+                @for (
+                  p of paginationPages;
+                  track trackByPage($index, p)
+                ) {
+
+                  @if (p === '...') {
+
+                    <span class="pagination-dots">
+                      ...
+                    </span>
+
+                  } @else {
+
+                    <button
+                      type="button"
+                      class="pagination-number"
+                      [class.active]="p === page"
+                      [style.--accent]="meta.accent"
+                      [attr.aria-current]="
+                        p === page ? 'page' : null
+                      "
+                      (click)="goTo(+p)"
+                    >
+                      {{ p }}
+                    </button>
+
+                  }
+
+                }
+
+              </div>
+
+              <button
+                type="button"
+                class="pagination-arrow"
+                [disabled]="page === totalPages"
+                (click)="goTo(page + 1)"
+                aria-label="Trang sau"
+              >
+                ›
+              </button>
+
+            </nav>
+
+          }
+
+        } @else {
+
+          <!-- =============================================
+               EMPTY STATE
+               Chỉ hiển thị sau khi pageLoading hoàn tất
+               ============================================= -->
+
+          <div class="page-state empty-state">
+
+            <div class="state-icon empty-icon">
+
+              @if (isReviews) {
+                ★
+              } @else {
+                📰
+              }
+
+            </div>
+
+            <h3>
+
+              @if (isReviews) {
+                Chưa có bài đánh giá nào
+              } @else {
+                Chưa có bài viết
+              }
+
+            </h3>
+
+            <p>
+
+              @if (isReviews) {
+                Hiện chưa có bài viết nào có điểm đánh giá.
+              } @else {
+                Chưa có bài viết trong danh mục này.
+              }
+
+            </p>
+
+            @if (
+              isReviews &&
+              scoreFilter !== 'Tất cả'
+            ) {
+
+              <button
+                type="button"
+                class="reset-filter-button"
+                [style.--accent]="meta.accent"
+                (click)="changeFilter('Tất cả')"
+              >
+                Xem tất cả đánh giá
+              </button>
+
+            }
+
           </div>
 
-          <h3>Không bỏ lỡ bất kỳ tin tức game nào</h3>
+        }
 
-          <p>
-            Nhận bản tóm tắt hàng ngày trực tiếp vào hộp thư của bạn.
-            Miễn phí, không spam.
-          </p>
-        </div>
+        <!-- ===============================================
+             NEWSLETTER
+             =============================================== -->
 
-        <form
-          class="newsletter-form"
-          (submit)="$event.preventDefault()"
-        >
-          <input
-            type="email"
-            name="newsletterEmail"
-            placeholder="email@của.bạn"
-            autocomplete="email"
-            required
-          />
+        <section class="newsletter">
 
-          <button type="submit">Đăng Ký</button>
-        </form>
+          <div class="newsletter-content">
+
+            <div class="newsletter-title-row">
+
+              <span></span>
+
+              <span>
+                Newsletter
+              </span>
+
+            </div>
+
+            <h3>
+              Không bỏ lỡ bất kỳ tin tức game nào
+            </h3>
+
+            <p>
+              Nhận bản tóm tắt hàng ngày trực tiếp vào hộp thư của bạn.
+              Miễn phí, không spam.
+            </p>
+
+          </div>
+
+          <form
+            class="newsletter-form"
+            (submit)="$event.preventDefault()"
+          >
+
+            <input
+              type="email"
+              name="newsletterEmail"
+              placeholder="email@của.bạn"
+              autocomplete="email"
+              required
+            />
+
+            <button type="submit">
+              Đăng Ký
+            </button>
+
+          </form>
+
+        </section>
+
       </section>
 
-    </section>
+      <!-- =================================================
+           TRENDING SIDEBAR
+           Không có loading riêng.
+           Đã được pageLoading quản lý toàn trang.
+           ================================================= -->
 
-    <aside class="trending-sidebar">
-      <div class="trending-sticky">
-        <div class="trending-title">
-          <span></span>
-          <h2>Đang Thịnh Hành</h2>
+      <aside class="trending-sidebar">
+
+        <div class="trending-sticky">
+
+          <div class="trending-title">
+
+            <span></span>
+
+            <h2>
+              Đang Thịnh Hành
+            </h2>
+
+          </div>
+
+          @if (trendingItems.length > 0) {
+
+            <div class="trending-list">
+
+              @for (
+                item of trendingItems;
+                track item.id
+              ) {
+
+                <a
+                  class="trending-item"
+                  [routerLink]="[
+                    '/bai-viet',
+                    item.id
+                  ]"
+                >
+
+                  <div
+                    class="trending-number"
+                    [class.top]="item.rank <= 3"
+                  >
+                    {{ item.rank }}
+                  </div>
+
+                  <div class="trending-image">
+
+                    <img
+                      [src]="item.image"
+                      [alt]="item.title"
+                      loading="lazy"
+                    />
+
+                  </div>
+
+                  <div class="trending-content">
+
+                    <span>
+                      {{ item.category }}
+                    </span>
+
+                    <h3>
+                      {{ item.title }}
+                    </h3>
+
+                    <small>
+                      {{ item.views }} lượt xem
+                    </small>
+
+                  </div>
+
+                </a>
+
+              }
+
+            </div>
+
+          } @else {
+
+            <div class="trending-empty">
+              Chưa có tin thịnh hành.
+            </div>
+
+          }
+
         </div>
 
-        @if (trendingLoading()) {
-          <div class="trending-empty">
-            Đang tải tin thịnh hành...
-          </div>
-        } @else if (trendingItems.length > 0) {
-          <div class="trending-list">
-            @for (item of trendingItems; track item.id) {
-              <a
-                class="trending-item"
-                [routerLink]="['/bai-viet', item.id]"
-              >
-                <div
-                  class="trending-number"
-                  [class.top]="item.rank <= 3"
-                >
-                  {{ item.rank }}
-                </div>
+      </aside>
 
-                <div class="trending-image">
-                  <img
-                    [src]="item.image"
-                    [alt]="item.title"
-                    loading="lazy"
-                  />
-                </div>
+    </div>
 
-                <div class="trending-content">
-                  <span>{{ item.category }}</span>
-                  <h3>{{ item.title }}</h3>
-                  <small>{{ item.views }} lượt xem</small>
-                </div>
-              </a>
-            }
-          </div>
-        } @else {
-          <div class="trending-empty">
-            Chưa có tin thịnh hành.
-          </div>
-        }
-      </div>
-    </aside>
+  </main>
 
-  </div>
-</main>
+}

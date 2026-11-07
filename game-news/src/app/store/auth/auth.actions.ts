@@ -25,11 +25,7 @@ import {
   ChangePasswordRequest,
   ChangePasswordResponse,
 
-  SendEmailResetOtpRequest,
-  SendEmailResetOtpResponse,
 
-  ResetEmailRequest,
-  ResetEmailResponse,
 
   RequestPasswordResetRequest,
   RequestPasswordResetResponse,
@@ -265,63 +261,6 @@ export const changePasswordFailure = createAction(
   }>(),
 );
 
-
-// =====================================================
-// SEND EMAIL RESET OTP
-// =====================================================
-
-export const sendEmailResetOtp = createAction(
-  '[Auth] Send Email Reset OTP',
-
-  props<{
-    data: SendEmailResetOtpRequest;
-  }>(),
-);
-
-export const sendEmailResetOtpSuccess = createAction(
-  '[Auth] Send Email Reset OTP Success',
-
-  props<{
-    response: SendEmailResetOtpResponse;
-  }>(),
-);
-
-export const sendEmailResetOtpFailure = createAction(
-  '[Auth] Send Email Reset OTP Failure',
-
-  props<{
-    error: ApiErrorResponse;
-  }>(),
-);
-
-
-// =====================================================
-// RESET EMAIL
-// =====================================================
-
-export const resetEmail = createAction(
-  '[Auth] Reset Email',
-
-  props<{
-    data: ResetEmailRequest;
-  }>(),
-);
-
-export const resetEmailSuccess = createAction(
-  '[Auth] Reset Email Success',
-
-  props<{
-    response: ResetEmailResponse;
-  }>(),
-);
-
-export const resetEmailFailure = createAction(
-  '[Auth] Reset Email Failure',
-
-  props<{
-    error: ApiErrorResponse;
-  }>(),
-);
 
 
 // =====================================================

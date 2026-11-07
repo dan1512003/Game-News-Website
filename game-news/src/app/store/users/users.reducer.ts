@@ -36,31 +36,35 @@ export const userReducer = createReducer(
   ),
 
   // Danh sách
-  on(UserActions.loadUsers, (state) => ({
-    ...state,
-    loading: true,
-    error: null,
-    successMessage: null,
-  })),
+// ==========================================================
+// LOAD USERS
+// ==========================================================
 
-  on(UserActions.loadUsersSuccess, (state, { response }) => ({
-    ...state,
-    users: response.items,
-    meta: {
-      page: response.page,
-      limit: response.limit,
-      total: response.total,
-      totalPages: response.totalPages,
-    },
-    counts: response.counts,
-    loading: false,
-  })),
+on(UserActions.loadUsers, (state) => ({
+  ...state,
+  usersLoading: true,
+  error: null,
+  successMessage: null,
+})),
 
-  on(UserActions.loadUsersFailure, (state, { error }) => ({
-    ...state,
-    loading: false,
-    error,
-  })),
+on(UserActions.loadUsersSuccess, (state, { response }) => ({
+  ...state,
+  users: response.items,
+  meta: {
+    page: response.page,
+    limit: response.limit,
+    total: response.total,
+    totalPages: response.totalPages,
+  },
+  counts: response.counts,
+  usersLoading: false,
+})),
+
+on(UserActions.loadUsersFailure, (state, { error }) => ({
+  ...state,
+  usersLoading: false,
+  error,
+})),
 
   // Chi tiết
   on(UserActions.loadUserById, (state) => ({

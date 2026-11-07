@@ -9,11 +9,11 @@ import {
 export class CreateTagDto {
   @IsString()
   @IsNotEmpty({ message: 'Tên thẻ không được để trống' })
-  @MaxLength(100)
+  @MaxLength(3)
   name: string;
 
   @IsOptional()
   @IsString()
-  @MaxLength(5000)
+  @MaxLength(3)
   description?: string | null;
 }

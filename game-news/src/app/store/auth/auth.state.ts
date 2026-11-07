@@ -1,3 +1,4 @@
+
 import {
   ApiErrorResponse,
   RegisterResponse,
@@ -14,20 +15,22 @@ export interface AuthState {
 
   registerSuccess: boolean;
   registerResponse: RegisterResponse | null;
+
   loginSuccess: boolean;
   logoutSuccess: boolean;
 
   updateUsernameSuccess: boolean;
   changePasswordSuccess: boolean;
 
-  sendEmailResetOtpSuccess: boolean;
-  resetEmailSuccess: boolean;
-  emailResetSessionId: string | null;
-
   requestPasswordResetSuccess: boolean;
   verifyPasswordResetOtpSuccess: boolean;
   resetPasswordSuccess: boolean;
   passwordResetSessionId: string | null;
+
+
+  loginError: ApiErrorResponse | null;
+  registerError: ApiErrorResponse | null;
+
 
   error: ApiErrorResponse | null;
 }
@@ -42,20 +45,20 @@ export const initialAuthState: AuthState = {
 
   registerSuccess: false,
   registerResponse: null,
+
   loginSuccess: false,
   logoutSuccess: false,
 
   updateUsernameSuccess: false,
   changePasswordSuccess: false,
 
-  sendEmailResetOtpSuccess: false,
-  resetEmailSuccess: false,
-  emailResetSessionId: null,
-
   requestPasswordResetSuccess: false,
   verifyPasswordResetOtpSuccess: false,
   resetPasswordSuccess: false,
   passwordResetSessionId: null,
+
+  loginError: null,
+  registerError: null,
 
   error: null,
 };

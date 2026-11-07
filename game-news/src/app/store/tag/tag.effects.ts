@@ -10,6 +10,7 @@ import {
 
 import {
   catchError,
+  delay,
   exhaustMap,
   map,
   of,
@@ -82,51 +83,57 @@ export class TagEffects {
   private readonly actions$ = inject(Actions);
   private readonly tagService = inject(TagService);
 
-  // Toàn bộ tag options
-  loadTagOptions$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(TagActions.loadTagOptions),
+// Toàn bộ tag options
+loadTagOptions$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(TagActions.loadTagOptions),
 
-      switchMap(() =>
-        this.tagService.getOptions().pipe(
-          map((options) =>
-            TagActions.loadTagOptionsSuccess({ options }),
-          ),
+    switchMap(() =>
+      this.tagService.getOptions().pipe(
+        // Delay kết quả API 5 giây để test loading
+        delay(5000),
 
-          catchError((error: unknown) =>
-            of(
-              TagActions.loadTagOptionsFailure({
-                error: toApiError(error),
-              }),
-            ),
+        map((options) =>
+          TagActions.loadTagOptionsSuccess({ options }),
+        ),
+
+        catchError((error: unknown) =>
+          of(
+            TagActions.loadTagOptionsFailure({
+              error: toApiError(error),
+            }),
           ),
         ),
       ),
     ),
-  );
+  ),
+);
 
-  // Danh sách + tìm kiếm + phân trang
-  loadTags$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(TagActions.loadTags),
+// Danh sách + tìm kiếm + phân trang
+loadTags$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(TagActions.loadTags),
 
-      switchMap(({ query }) =>
-        this.tagService.getAll(query).pipe(
-          map((response) =>
-            TagActions.loadTagsSuccess({ response }),
-          ),
+    switchMap(({ query }) =>
+      this.tagService.getAll(query).pipe(
+    
+        delay(5000),
 
-          catchError((error: unknown) =>
-            of(
-              TagActions.loadTagsFailure({
-                error: toApiError(error),
-              }),
-            ),
+        map((response) =>
+          TagActions.loadTagsSuccess({ response }),
+        ),
+
+        catchError((error: unknown) =>
+          of(
+            TagActions.loadTagsFailure({
+              error: toApiError(error),
+            }),
           ),
         ),
       ),
     ),
-  );
+  ),
+);
 
   // Chi tiết
   loadTagById$ = createEffect(() =>

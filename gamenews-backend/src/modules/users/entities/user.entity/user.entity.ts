@@ -12,7 +12,6 @@ import type { Relation } from 'typeorm';
 import { NewsEntity } from '../../../news/entities/news.entity/news.entity.js';
 import { CommentEntity } from '../../../comments/entities/comment.entity/comment.entity.js';
 import { RefreshTokenEntity } from '../../../auth/entities/refresh-token.entity/refresh-token.entity.js';
-import { EmailResetTokenEntity } from '../../../auth/entities/email-reset-token.entity/email-reset-token.entity.js';
 import { PasswordResetTokenEntity } from '../../../auth/entities/password-reset-token.entity/password-reset-token.entity.js';
 
 
@@ -32,17 +31,7 @@ export class UserEntity {
   })
   username: string;
 
-  /**
-   * Email KHÔNG unique trực tiếp.
-   *
-   * Vì user chưa xác thực email có thể tạm thời
-   * dùng cùng email với một registration khác.
-   *
-   * PostgreSQL sẽ xử lý unique email thông qua
-   * partial unique index:
-   *
-   * users_verified_email_unique
-   */
+
   @Column({
     type: 'varchar',
     length: 255,
@@ -129,12 +118,7 @@ export class UserEntity {
   )
   refreshTokens: Relation<RefreshTokenEntity>[];
 
-    // User có nhiều OTP reset email
-  @OneToMany(
-    () => EmailResetTokenEntity,
-    (emailResetToken) => emailResetToken.user,
-  )
-  emailResetTokens: Relation<EmailResetTokenEntity>[];
+
 @OneToMany(
   () => PasswordResetTokenEntity,
   (token) => token.user,

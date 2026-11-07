@@ -84,19 +84,19 @@ export interface ChangePasswordRequest {
 // ============================================================
 
 // Gửi OTP đổi email
-export interface SendEmailResetOtpRequest {
-  email: string;
-  emailNew: string;
-}
+// export interface SendEmailResetOtpRequest {
+//   email: string;
+//   emailNew: string;
+// }
 
 
 // Xác nhận OTP và đổi email
-export interface ResetEmailRequest {
-  email: string;
-  newEmail: string;
-  otp: string;
-  sessionId: string;
-}
+// export interface ResetEmailRequest {
+//   email: string;
+//   newEmail: string;
+//   otp: string;
+//   sessionId: string;
+// }
 
 
 // ============================================================
@@ -241,11 +241,11 @@ export type ChangePasswordResponse =
 // EMAIL RESET API RESPONSES
 // ============================================================
 
-export type SendEmailResetOtpResponse =
-  ApiResponse<SessionResponseData>;
+// export type SendEmailResetOtpResponse =
+//   ApiResponse<SessionResponseData>;
 
-export type ResetEmailResponse =
-  ApiResponse<UserResponseData>;
+// export type ResetEmailResponse =
+//   ApiResponse<UserResponseData>;
 
 
 // ============================================================

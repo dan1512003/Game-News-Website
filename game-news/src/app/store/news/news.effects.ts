@@ -16,6 +16,7 @@ import {
   mergeMap,
   of,
   switchMap,
+  timer,
 } from 'rxjs';
 
 import { NewsService } from './services/news.service';
@@ -235,7 +236,27 @@ export class NewsEffects {
       ),
     ),
   );
+// =========================
+// AUTO CLEAR SUCCESS MESSAGE
+// =========================
 
+clearSuccessMessage$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(
+      NewsActions.createNewsSuccess,
+      NewsActions.updateNewsSuccess,
+      NewsActions.deleteNewsSuccess,
+      NewsActions.newsWorkflowSuccess,
+    ),
+    switchMap(() =>
+      timer(3000).pipe(
+        map(() =>
+          NewsActions.setSuccessMessage({ message: null }),
+        ),
+      ),
+    ),
+  ),
+);
   // ============================================================
   // DELETE
   // ============================================================

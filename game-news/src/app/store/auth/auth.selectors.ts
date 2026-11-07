@@ -108,30 +108,49 @@ export const selectLogoutSuccess =
 
 
 // =====================================================
-// ERROR
+// LOGIN ERROR
+// =====================================================
+
+export const selectLoginError =
+  createSelector(
+    selectAuthState,
+    (state) => state.loginError,
+  );
+
+
+// =====================================================
+// REGISTER ERROR
+// =====================================================
+
+export const selectRegisterError =
+  createSelector(
+    selectAuthState,
+    (state) => state.registerError,
+  );
+
+
+// =====================================================
+// GENERAL AUTH ERROR
 // =====================================================
 
 export const selectAuthError =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.error,
+    (state) => state.error,
   );
 
 
 export const selectAuthErrorMessage =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.error?.message ?? null,
+    (state) => state.error?.message ?? null,
   );
 
 
 export const selectAuthFieldErrors =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.error?.errors ?? [],
+    (state) => state.error?.errors ?? [],
   );
 
 
@@ -154,33 +173,6 @@ export const selectChangePasswordSuccess =
       state.changePasswordSuccess,
   );
 
-
-// =====================================================
-// EMAIL RESET
-// =====================================================
-
-export const selectSendEmailResetOtpSuccess =
-  createSelector(
-    selectAuthState,
-    (state) =>
-      state.sendEmailResetOtpSuccess,
-  );
-
-
-export const selectResetEmailSuccess =
-  createSelector(
-    selectAuthState,
-    (state) =>
-      state.resetEmailSuccess,
-  );
-
-
-export const selectEmailResetSessionId =
-  createSelector(
-    selectAuthState,
-    (state) =>
-      state.emailResetSessionId,
-  );
 
 
 // =====================================================

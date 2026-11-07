@@ -1,470 +1,581 @@
-
 <div class="users-page">
 
-  <!-- =====================================================
-       PAGE HEADER
-       ===================================================== -->
 
-  <div class="page-header">
 
-    <div class="page-title-wrapper">
+@if (forbiddenError()) {
+  <div class="error-modal-overlay">
+    <div
+      class="error-modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="forbidden-title"
+    >
+      <div class="error-modal-body">
 
-      <span class="page-icon">
-        👤
-      </span>
+        <div class="error-modal-icon">
+          !
+        </div>
 
-      <h1 class="page-title">
-        Người dùng
-      </h1>
+        <h2 id="forbidden-title">
+          Không có quyền thực hiện
+        </h2>
 
-      <span class="total-badge">
-        {{ items.length }}
-      </span>
+        <p class="error-modal-message">
+          Bạn không có quyền truy cập hoặc thực hiện thao tác này.
+          Vui lòng liên hệ quản trị viên nếu bạn cho rằng đây là nhầm lẫn.
+        </p>
 
-    </div>
-
-    <!-- SEARCH -->
-
-    <div class="search-box">
-
-      <svg
-        width="13"
-        height="13"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="#4a4540"
-        stroke-width="2">
-
-        <circle
-          cx="11"
-          cy="11"
-          r="8">
-        </circle>
-
-        <path
-          d="m21 21-4.35-4.35">
-        </path>
-
-      </svg>
-
-      <input
-        [(ngModel)]="search"
-        (ngModelChange)="onSearch()"
-        type="text"
-        placeholder="Tìm username, email..."
-      />
-
-      @if (search) {
         <button
           type="button"
-          class="clear-search"
-          (click)="clearSearch()">
-
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2">
-
-            <path d="M18 6 6 18"></path>
-            <path d="M6 6l12 12"></path>
-
-          </svg>
-
+          class="error-modal-close"
+          (click)="closeForbiddenError()"
+        >
+          Đóng
         </button>
-      }
 
+      </div>
     </div>
-
   </div>
+}
 
+ 
 
-  <!-- =====================================================
-       ROLE FILTER
-       ===================================================== -->
+  @else if (pageLoading()) {
+    <div class="news-page-state">
+      <div
+        class="news-loading-spinner"
+        role="status"
+        aria-label="Đang tải dữ liệu"
+      ></div>
 
-  <div class="role-tabs">
-
-    @for (tab of roleFilterTabs; track tab.key) {
-
-      <button
-        type="button"
-        class="role-tab"
-        [class.active]="roleFilter === tab.key"
-        [style.--tab-color]="getRoleColor(tab.key)"
-    (click)="selectRoleFilter(tab.key)"
->
-
-        <span>
-          {{ tab.label }}
-        </span>
-
-        <span class="role-count">
-        {{ getRoleCount(tab.key) }}
-
-        </span>
-
-      </button>
-
-    }
-
-  </div>
-
-
-<!-- =====================================================
-     STATUS FILTER TABS
-     ===================================================== -->
-
-<div class="status-tabs">
-  @for (tab of statusFilterTabs; track tab.key) {
-    <button
-      type="button"
-      class="status-tab"
-      [class.active]="
-        (tab.key === 'all' && statusFilter === '') ||
-        statusFilter === tab.key
-      "
-      [style.--tab-color]="getStatusColor(tab.key)"
-      (click)="selectStatusFilter(
-        tab.key === 'all' ? '' : tab.key
-      )"
-    >
-      <span>{{ tab.label }}</span>
-
-      <span class="status-count">
-        {{ getStatusCount(tab.key) }}
-      </span>
-    </button>
+      <p>Đang tải danh sách người dùng...</p>
+    </div>
   }
-</div>
 
 
-  <!-- =====================================================
-       TABLE
-       ===================================================== -->
 
-  <div class="table-wrapper">
+  @else if (pageError(); as pageError) {
+    <div class="news-page-state news-error-state">
 
-    <div class="table-scroll">
+      <div class="news-error-code">
+        {{ pageError.status ?? 'ERROR' }}
+      </div>
 
-      <table class="users-table">
+      <h2>
+        {{ pageError.name }}
+      </h2>
 
-        <thead>
-
-          <tr>
-
-            <th>#</th>
-
-            <th>Người dùng</th>
-
-            <th>Ngày tạo</th>
-
-            <th>Vai trò</th>
-
-            <th>Trạng thái</th>
-
-            <th></th>
-
-          </tr>
-
-        </thead>
-
-        <tbody>
-
-          <!-- DATA -->
-
-          @for (user of pagedUsers; track user.user_id) {
-
-            <tr>
-
-              <!-- ID -->
-
-              <td>
-
-                <span class="user-id">
-                  #{{ user.user_id }}
-                </span>
-
-              </td>
-
-
-              <!-- USER -->
-
-              <td>
-
-                <div class="user-info">
-
-                  <div class="avatar">
-                    {{ user.username.charAt(0).toUpperCase() }}
-                  </div>
-
-                  <div class="user-text">
-
-                    <p class="username">
-                      {{ user.username }}
-                    </p>
-
-                    <p class="email">
-                      {{ user.email }}
-                    </p>
-
-                  </div>
-
-                </div>
-
-              </td>
-
-
-              <!-- DATE -->
-
-              <td>
-
-                <span class="created-date">
-                  {{ user.created_at }}
-                </span>
-
-              </td>
-
-
-              <!-- ROLE -->
-
-              <td>
-
-                <span
-                  class="role-badge"
-                  [class.role-admin]="getRoleClass(user.role) === 'role-admin'"
-                  [class.role-writer]="getRoleClass(user.role) === 'role-writer'"
-                  [class.role-user]="getRoleClass(user.role) === 'role-user'"
-                  [class.role-editor]="getRoleClass(user.role) === 'role-editor'">
-
-                  {{ user.role }}
-
-                </span>
-
-              </td>
-
-
-              <!-- STATUS -->
-
-              <td>
-
-                <span
-                  class="status-badge"
-                  [class.status-active]="user.status === 'active'"
-                  [class.status-banned]="user.status !== 'active'">
-
-                  @if (user.status === 'active') {
-                    Hoạt động
-                  } @else {
-                    Bị cấm
-                  }
-
-                </span>
-
-              </td>
-
-
-              <!-- ACTION -->
-
-              <td>
-
-                <div class="action-buttons">
-
-                  <!-- VIEW -->
-
-                  <button
-                    type="button"
-                    class="action-button view-button"
-                    (click)="openView(user)">
-
-                    <svg
-                      width="11"
-                      height="11"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2">
-
-                      <path
-                        d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z">
-                      </path>
-
-                      <circle
-                        cx="12"
-                        cy="12"
-                        r="3">
-                      </circle>
-
-                    </svg>
-
-                    Xem
-
-                  </button>
-
-
-                  <!-- EDIT -->
-
-                  <button
-                    type="button"
-                    class="action-button edit-button"
-                    (click)="openEdit(user)">
-
-                    <svg
-                      width="11"
-                      height="11"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2">
-
-                      <path
-                        d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7">
-                      </path>
-
-                      <path
-                        d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z">
-                      </path>
-
-                    </svg>
-
-                    Sửa
-
-                  </button>
-
-
-                  <!-- DELETE -->
-
-                  <button
-                    type="button"
-                    class="delete-button"
-                    (click)="openDelete(user)">
-
-                    <svg
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2">
-
-                      <polyline
-                        points="3 6 5 6 21 6">
-                      </polyline>
-
-                      <path
-                        d="M19 6l-1 14H6L5 6">
-                      </path>
-
-                      <path
-                        d="M10 11v6M14 11v6">
-                      </path>
-
-                      <path
-                        d="M9 6V4h6v2">
-                      </path>
-
-                    </svg>
-
-                  </button>
-
-                </div>
-
-              </td>
-
-            </tr>
-
-          } @empty {
-
-            <!-- EMPTY -->
-
-            <tr>
-
-              <td
-                colspan="6"
-                class="empty-cell">
-
-                Không tìm thấy người dùng
-
-              </td>
-
-            </tr>
-
-          }
-
-        </tbody>
-
-      </table>
+      <!-- Nếu muốn hiển thị nội dung lỗi, bỏ comment bên dưới -->
+      <!-- <p>{{ pageError.message }}</p> -->
 
     </div>
+  }
 
-  </div>
 
+  @else {
 
-  <!-- =====================================================
-       PAGINATION
-       ===================================================== -->
+    <!-- =====================================================
+         PAGE HEADER
+         ===================================================== -->
 
- @if (totalPages > 1) {
-  <div class="pagination">
+    <div class="page-header">
 
-    <span class="pagination-info">
-      {{ recordStart }}–{{ recordEnd }} / {{ total }} bản ghi
-    </span>
+      <div class="page-title-wrapper">
 
-    <div class="pagination-controls">
+        <span class="page-icon">
+          👤
+        </span>
 
-      <!-- PREVIOUS -->
-      <button
-        type="button"
-        class="pagination-btn"
-        [disabled]="currentPage === 1"
-        (click)="changePage(currentPage - 1)"
-      >
-        ←
-      </button>
+        <h1 class="page-title">
+          Người dùng
+        </h1>
 
-      <!-- PAGES -->
-      <div class="pagination-pages">
+        <span class="total-badge">
+          {{ items.length }}
+        </span>
 
-        @for (item of paginationItems; track $index) {
+      </div>
 
-          @if (item === 'dots') {
+      <!-- SEARCH -->
 
-            <span class="pagination-dots">...</span>
+      <div class="search-box">
 
-          } @else {
+        <svg
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="#4a4540"
+          stroke-width="2"
+        >
+          <circle
+            cx="11"
+            cy="11"
+            r="8"
+          ></circle>
 
-            <button
-              type="button"
-              class="pagination-btn"
-              [class.active]="item === currentPage"
-              (click)="changePage(item)"
+          <path
+            d="m21 21-4.35-4.35"
+          ></path>
+        </svg>
+
+        <input
+          [(ngModel)]="search"
+          (ngModelChange)="onSearch()"
+          type="text"
+          placeholder="Tìm username, email..."
+          aria-label="Tìm kiếm người dùng"
+        />
+
+        @if (search) {
+          <button
+            type="button"
+            class="clear-search"
+            (click)="clearSearch()"
+            aria-label="Xóa nội dung tìm kiếm"
+          >
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
             >
-              {{ item }}
-            </button>
-
-          }
-
+              <path d="M18 6 6 18"></path>
+              <path d="M6 6l12 12"></path>
+            </svg>
+          </button>
         }
 
       </div>
 
-      <!-- NEXT -->
-      <button
-        type="button"
-        class="pagination-btn"
-        [disabled]="currentPage === totalPages"
-        (click)="changePage(currentPage + 1)"
-      >
-        →
-      </button>
+    </div>
+
+
+    <!-- =====================================================
+         ROLE FILTER
+         ===================================================== -->
+
+    <div class="role-tabs">
+
+      @for (tab of roleFilterTabs; track tab.key) {
+
+        <button
+          type="button"
+          class="role-tab"
+          [class.active]="roleFilter === tab.key"
+          [style.--tab-color]="getRoleColor(tab.key)"
+          (click)="selectRoleFilter(tab.key)"
+        >
+
+          <span>
+            {{ tab.label }}
+          </span>
+
+          <span class="role-count">
+            {{ getRoleCount(tab.key) }}
+          </span>
+
+        </button>
+
+      }
 
     </div>
 
-  </div>
-}
+
+    <!-- =====================================================
+         STATUS FILTER TABS
+         ===================================================== -->
+
+    <div class="status-tabs">
+
+      @for (tab of statusFilterTabs; track tab.key) {
+
+        <button
+          type="button"
+          class="status-tab"
+          [class.active]="
+            (tab.key === 'all' && statusFilter === '') ||
+            statusFilter === tab.key
+          "
+          [style.--tab-color]="getStatusColor(tab.key)"
+          (click)="selectStatusFilter(
+            tab.key === 'all' ? '' : tab.key
+          )"
+        >
+
+          <span>
+            {{ tab.label }}
+          </span>
+
+          <span class="status-count">
+            {{ getStatusCount(tab.key) }}
+          </span>
+
+        </button>
+
+      }
+
+    </div>
+
+
+    <!-- =====================================================
+         USERS TABLE
+         ===================================================== -->
+
+    <div class="table-wrapper">
+
+      <div class="table-scroll">
+
+        <table class="users-table">
+
+          <thead>
+            <tr>
+
+              <th>#</th>
+
+              <th>Người dùng</th>
+
+              <th>Ngày tạo</th>
+
+              <th>Vai trò</th>
+
+              <th>Trạng thái</th>
+
+              <th></th>
+
+            </tr>
+          </thead>
+
+     <tbody>
+
+  @if (loading) {
+
+    <!-- TABLE LOADING -->
+
+    <tr>
+      <td colspan="6" class="table-loading">
+
+        <div
+          class="table-loading-content"
+          role="status"
+          aria-label="Đang tải người dùng"
+        >
+
+          <div class="loading-dots">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+
+        </div>
+
+      </td>
+    </tr>
+
+  } @else {
+
+    <!-- USER DATA -->
+
+    @for (user of pagedUsers; track user.user_id) {
+
+      <tr>
+
+        <!-- ID -->
+
+        <td>
+          <span class="user-id">
+            #{{ user.user_id }}
+          </span>
+        </td>
+
+        <!-- USER -->
+
+        <td>
+
+          <div class="user-info">
+
+            <div class="avatar">
+              {{ user.username.charAt(0).toUpperCase() }}
+            </div>
+
+            <div class="user-text">
+
+              <p class="username">
+                {{ user.username }}
+              </p>
+
+              <p class="email">
+                {{ user.email }}
+              </p>
+
+            </div>
+
+          </div>
+
+        </td>
+
+        <!-- DATE -->
+
+        <td>
+          <span class="created-date">
+            {{ user.created_at }}
+          </span>
+        </td>
+
+        <!-- ROLE -->
+
+        <td>
+
+          <span
+            class="role-badge"
+            [class.role-admin]="getRoleClass(user.role) === 'role-admin'"
+            [class.role-writer]="getRoleClass(user.role) === 'role-writer'"
+            [class.role-user]="getRoleClass(user.role) === 'role-user'"
+            [class.role-editor]="getRoleClass(user.role) === 'role-editor'"
+          >
+            {{ user.role }}
+          </span>
+
+        </td>
+
+        <!-- STATUS -->
+
+        <td>
+
+          <span
+            class="status-badge"
+            [class.status-active]="user.status === 'active'"
+            [class.status-banned]="user.status !== 'active'"
+          >
+
+            @if (user.status === 'active') {
+              Hoạt động
+            } @else {
+              Bị cấm
+            }
+
+          </span>
+
+        </td>
+
+        <!-- ACTIONS -->
+
+        <td>
+
+          <div class="action-buttons">
+
+            <!-- VIEW -->
+
+            <button
+              type="button"
+              class="action-button view-button"
+              title="Xem chi tiết"
+              aria-label="Xem chi tiết người dùng"
+              (click)="openView(user)"
+            >
+
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path
+                  d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"
+                ></path>
+
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="3"
+                ></circle>
+              </svg>
+
+              Xem
+
+            </button>
+
+            <!-- EDIT -->
+
+            <button
+              type="button"
+              class="action-button edit-button"
+              title="Chỉnh sửa"
+              aria-label="Chỉnh sửa người dùng"
+              (click)="openEdit(user)"
+            >
+
+              <svg
+                width="11"
+                height="11"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path
+                  d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"
+                ></path>
+
+                <path
+                  d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
+                ></path>
+              </svg>
+
+              Sửa
+
+            </button>
+
+            <!-- DELETE -->
+
+            <button
+              type="button"
+              class="delete-button"
+              title="Xóa"
+              aria-label="Xóa người dùng"
+              (click)="openDelete(user)"
+            >
+
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <polyline
+                  points="3 6 5 6 21 6"
+                ></polyline>
+
+                <path
+                  d="M19 6l-1 14H6L5 6"
+                ></path>
+
+                <path
+                  d="M10 11v6M14 11v6"
+                ></path>
+
+                <path
+                  d="M9 6V4h6v2"
+                ></path>
+              </svg>
+
+            </button>
+
+          </div>
+
+        </td>
+
+      </tr>
+
+    } @empty {
+
+      <!-- EMPTY -->
+
+      <tr>
+
+        <td
+          colspan="6"
+          class="empty-cell"
+        >
+          Không tìm thấy người dùng
+        </td>
+
+      </tr>
+
+    }
+
+  }
+
+</tbody>
+        </table>
+
+      </div>
+
+    </div>
+
+
+    <!-- =====================================================
+         PAGINATION
+         ===================================================== -->
+
+    @if (totalPages > 1) {
+
+      <div class="pagination">
+
+        <span class="pagination-info">
+          {{ recordStart }}–{{ recordEnd }} / {{ total }} bản ghi
+        </span>
+
+        <div class="pagination-controls">
+
+          <!-- PREVIOUS -->
+
+          <button
+            type="button"
+            class="pagination-btn"
+            [disabled]="currentPage === 1"
+            (click)="changePage(currentPage - 1)"
+            aria-label="Trang trước"
+          >
+            ←
+          </button>
+
+
+          <!-- PAGES -->
+
+          <div class="pagination-pages">
+
+            @for (item of paginationItems; track $index) {
+
+              @if (item === 'dots') {
+
+                <span class="pagination-dots">
+                  ...
+                </span>
+
+              } @else {
+
+                <button
+                  type="button"
+                  class="pagination-btn"
+                  [class.active]="item === currentPage"
+                  (click)="changePage(item)"
+                >
+                  {{ item }}
+                </button>
+
+              }
+
+            }
+
+          </div>
+
+
+          <!-- NEXT -->
+
+          <button
+            type="button"
+            class="pagination-btn"
+            [disabled]="currentPage === totalPages"
+            (click)="changePage(currentPage + 1)"
+            aria-label="Trang tiếp theo"
+          >
+            →
+          </button>
+
+        </div>
+
+      </div>
+
+    }
+
+  }
 
 
   <!-- =====================================================
@@ -475,12 +586,16 @@
 
     <div
       class="modal-overlay"
-      (click)="closeView()">
+      (click)="closeView()"
+    >
 
       <div
         class="info-modal"
-        (click)="$event.stopPropagation()">
-
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chi tiết người dùng"
+        (click)="$event.stopPropagation()"
+      >
 
         <!-- HEADER -->
 
@@ -510,7 +625,9 @@
           <button
             type="button"
             class="close-button"
-            (click)="closeView()">
+            (click)="closeView()"
+            aria-label="Đóng"
+          >
 
             <svg
               width="16"
@@ -518,11 +635,10 @@
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="2">
-
+              stroke-width="2"
+            >
               <path d="M18 6 6 18"></path>
               <path d="M6 6l12 12"></path>
-
             </svg>
 
           </button>
@@ -539,17 +655,17 @@
             [class.role-admin]="getRoleClass(user.role) === 'role-admin'"
             [class.role-writer]="getRoleClass(user.role) === 'role-writer'"
             [class.role-user]="getRoleClass(user.role) === 'role-user'"
-            [class.role-editor]="getRoleClass(user.role) === 'role-editor'">
-
+            [class.role-editor]="getRoleClass(user.role) === 'role-editor'"
+          >
             {{ user.role }}
-
           </span>
 
 
           <span
             class="status-badge"
             [class.status-active]="user.status === 'active'"
-            [class.status-banned]="user.status !== 'active'">
+            [class.status-banned]="user.status !== 'active'"
+          >
 
             @if (user.status === 'active') {
               Hoạt động
@@ -570,7 +686,6 @@
         <!-- STATISTICS -->
 
         <div class="modal-content">
-
 
           <!-- WRITER -->
 
@@ -604,7 +719,7 @@
                 </p>
 
                 <p class="stat-label yellow">
-                Bài đang kiểm duyệt
+                  Bài đang kiểm duyệt
                 </p>
 
               </div>
@@ -663,9 +778,6 @@
             </div>
 
 
-         
-
-
             <!-- COMMENT STATS -->
 
             <div class="comment-stats">
@@ -680,12 +792,11 @@
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2">
-
+                    stroke-width="2"
+                  >
                     <path
-                      d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z">
-                    </path>
-
+                      d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+                    ></path>
                   </svg>
 
                   Bình luận
@@ -745,9 +856,7 @@
 
           } @else {
 
-            <!-- =================================================
-                 REGULAR USER
-                 ================================================= -->
+            <!-- REGULAR USER -->
 
             <div class="stats-grid two large">
 
@@ -761,12 +870,11 @@
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="#ff5c00"
-                  stroke-width="2">
-
+                  stroke-width="2"
+                >
                   <path
-                    d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z">
-                  </path>
-
+                    d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"
+                  ></path>
                 </svg>
 
                 <div>
@@ -794,12 +902,11 @@
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="#3b82f6"
-                  stroke-width="2">
-
+                  stroke-width="2"
+                >
                   <path
-                    d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z">
-                  </path>
-
+                    d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+                  ></path>
                 </svg>
 
                 <div>
@@ -833,12 +940,11 @@
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
-                    stroke-width="2">
-
+                    stroke-width="2"
+                  >
                     <path
-                      d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z">
-                    </path>
-
+                      d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+                    ></path>
                   </svg>
 
                   Bình luận
@@ -915,12 +1021,16 @@
 
     <div
       class="modal-overlay"
-      (click)="closeEdit()">
+      (click)="closeEdit()"
+    >
 
       <div
         class="edit-modal"
-        (click)="$event.stopPropagation()">
-
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chỉnh sửa người dùng"
+        (click)="$event.stopPropagation()"
+      >
 
         <!-- HEADER -->
 
@@ -950,7 +1060,9 @@
           <button
             type="button"
             class="close-button"
-            (click)="closeEdit()">
+            (click)="closeEdit()"
+            aria-label="Đóng"
+          >
 
             <svg
               width="16"
@@ -958,11 +1070,10 @@
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              stroke-width="2">
-
+              stroke-width="2"
+            >
               <path d="M18 6 6 18"></path>
               <path d="M6 6l12 12"></path>
-
             </svg>
 
           </button>
@@ -973,7 +1084,6 @@
         <!-- FIELDS -->
 
         <div class="edit-content">
-
 
           <!-- ROLE -->
 
@@ -992,10 +1102,10 @@
                   class="option-button"
                   [class.selected]="editRole === role"
                   [style.--option-color]="getRoleColor(role)"
-                  (click)="editRole = role">
+                  (click)="editRole = role"
+                >
 
-                  <span class="option-dot">
-                  </span>
+                  <span class="option-dot"></span>
 
                   {{ role }}
 
@@ -1018,31 +1128,35 @@
 
             <div class="option-grid">
 
-         @for (status of statusOptions; track status) {
-  <button
-    type="button"
-    class="option-button"
-    [class.selected]="editStatus === status"
-    [style.--option-color]="
-      status === 'active'
-        ? '#22c55e'
-        : status === 'banned'
-          ? '#ef4444'
-          : '#f59e0b'
-    "
-    (click)="editStatus = status"
-  >
-    <span class="option-dot"></span>
+              @for (status of statusOptions; track status) {
 
-    @if (status === 'active') {
-      Hoạt động
-    } @else if (status === 'banned') {
-      Bị cấm
-    } @else if (status === 'pending_verification') {
-      Chờ xác minh
-    }
-  </button>
-}
+                <button
+                  type="button"
+                  class="option-button"
+                  [class.selected]="editStatus === status"
+                  [style.--option-color]="
+                    status === 'active'
+                      ? '#22c55e'
+                      : status === 'banned'
+                        ? '#ef4444'
+                        : '#f59e0b'
+                  "
+                  (click)="editStatus = status"
+                >
+
+                  <span class="option-dot"></span>
+
+                  @if (status === 'active') {
+                    Hoạt động
+                  } @else if (status === 'banned') {
+                    Bị cấm
+                  } @else if (status === 'pending_verification') {
+                    Chờ xác minh
+                  }
+
+                </button>
+
+              }
 
             </div>
 
@@ -1058,19 +1172,17 @@
           <button
             type="button"
             class="cancel-button"
-            (click)="closeEdit()">
-
+            (click)="closeEdit()"
+          >
             Hủy
-
           </button>
 
           <button
             type="button"
             class="save-button"
-            (click)="confirmEdit()">
-
+            (click)="confirmEdit()"
+          >
             Lưu thay đổi
-
           </button>
 
         </div>
@@ -1088,10 +1200,18 @@
 
   @if (deleteItem; as user) {
 
-    <div class="modal-overlay">
+    <div
+      class="modal-overlay"
+      (click)="closeDelete()"
+    >
 
-      <div class="delete-modal">
-
+      <div
+        class="delete-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-label="Xác nhận xóa người dùng"
+        (click)="$event.stopPropagation()"
+      >
 
         <div class="delete-title-row">
 
@@ -1103,16 +1223,15 @@
               viewBox="0 0 24 24"
               fill="none"
               stroke="#ef4444"
-              stroke-width="2">
-
+              stroke-width="2"
+            >
               <path
-                d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z">
-              </path>
+                d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"
+              ></path>
 
               <path d="M12 9v4"></path>
 
               <path d="M12 17h.01"></path>
-
             </svg>
 
           </div>
@@ -1142,19 +1261,17 @@
           <button
             type="button"
             class="cancel-delete"
-            (click)="closeDelete()">
-
+            (click)="closeDelete()"
+          >
             Hủy
-
           </button>
 
           <button
             type="button"
             class="confirm-delete"
-            (click)="confirmDelete()">
-
+            (click)="confirmDelete()"
+          >
             Xóa
-
           </button>
 
         </div>

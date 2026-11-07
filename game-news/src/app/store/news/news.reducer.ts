@@ -376,7 +376,10 @@ export const newsReducer = createReducer(
       successMessage: message,
     }),
   ),
-
+on(NewsActions.setSuccessMessage, (state, { message }) => ({
+  ...state,
+  successMessage: message,
+})),
   on(
     NewsActions.newsWorkflowFailure,
     (state, { error }) => ({

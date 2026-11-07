@@ -1,12 +1,19 @@
+
 import {
   Component,
   DestroyRef,
   OnInit,
+  PLATFORM_ID,
   effect,
   inject,
+  signal,
 } from '@angular/core';
 
-import { CommonModule } from '@angular/common';
+import {
+  CommonModule,
+  isPlatformBrowser,
+} from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
@@ -19,12 +26,20 @@ import * as AuthActions from '../../../store/auth/auth.actions';
 import {
   selectAuthUser,
   selectLoading,
-  selectEmailResetSessionId,
 } from '../../../store/auth/auth.selectors';
 
 import {
   ApiErrorResponse,
 } from '../../../shared/models/auth/auth.model';
+
+import {
+  ApiPageError,
+  getApiErrorStatus,
+  getApiErrorStatusName,
+  getApiErrorMessage,
+  isApiNetworkError,
+  toApiPageError,
+} from '../../../shared/utils/api-error.util';
 
 type PasswordField =
   | 'current'
@@ -46,27 +61,275 @@ export class Profile implements OnInit {
 
   private readonly store = inject(Store);
 
-  private readonly actions$ =
-    inject(Actions);
+  private readonly actions$ = inject(Actions);
 
-  private readonly destroyRef =
-    inject(DestroyRef);
+  private readonly destroyRef = inject(DestroyRef);
+
+  // =====================================================
+  // PLATFORM
+  // =====================================================
+
+  private readonly platformId = inject(PLATFORM_ID);
+
+  private readonly isBrowser = isPlatformBrowser(
+    this.platformId,
+  );
 
 
   // =====================================================
   // NGRX SELECT SIGNALS
   // =====================================================
 
-  readonly user =
-    this.store.selectSignal(selectAuthUser);
+  readonly user = this.store.selectSignal(
+    selectAuthUser,
+  );
 
-  readonly loading =
-    this.store.selectSignal(selectLoading);
+  readonly loading = this.store.selectSignal(
+    selectLoading,
+  );
 
-  readonly emailResetSessionId =
-    this.store.selectSignal(
-      selectEmailResetSessionId,
+
+  // =====================================================
+  // PAGE LOADING
+  // =====================================================
+
+  readonly pageLoading = signal(true);
+
+
+  // =====================================================
+  // API ERROR STATE
+  // =====================================================
+
+  pageError: ApiPageError | null = null;
+
+  fieldErrors: Record<string, string[]> = {};
+
+
+  getFieldError(field: string): string {
+    return this.fieldErrors[field]?.[0] ?? '';
+  }
+
+
+  clearFieldError(field: string): void {
+
+    if (!this.fieldErrors[field]) {
+      return;
+    }
+
+    const updated = { ...this.fieldErrors };
+
+    delete updated[field];
+
+    this.fieldErrors = updated;
+  }
+
+
+  clearApiErrors(): void {
+
+    this.pageError = null;
+
+    this.fieldErrors = {};
+
+    this.nameError = '';
+
+    this.store.dispatch(
+      AuthActions.clearAuthError(),
     );
+  }
+
+
+  private createPageError(
+    error: ApiErrorResponse,
+    message?: string,
+  ): ApiPageError {
+
+    const pageError = toApiPageError(error);
+
+    const status = getApiErrorStatus(error);
+
+    return {
+      ...pageError,
+      status: status ?? pageError.status,
+      name: getApiErrorStatusName(
+        error,
+        status ?? undefined,
+      ),
+      message:
+        message ||
+        getApiErrorMessage(error) ||
+        pageError.message,
+    };
+  }
+
+
+  // =====================================================
+  // HANDLE API ERROR
+  // =====================================================
+
+  private handleApiError(
+    error: ApiErrorResponse,
+  ): void {
+
+    console.group(
+      '%c[PROFILE - BACKEND ERROR]',
+      'color: #ff5c00; font-weight: bold;',
+    );
+
+    console.log('Raw error:', error);
+
+    console.log(
+      'Status code:',
+      getApiErrorStatus(error),
+    );
+
+    console.log(
+      'Status name:',
+      getApiErrorStatusName(error),
+    );
+
+    console.log(
+      'Message:',
+      getApiErrorMessage(error),
+    );
+
+    console.log(
+      'Validation errors:',
+      error.errors ?? [],
+    );
+
+    console.log('Path:', error.path);
+
+    console.log('Timestamp:', error.timestamp);
+
+    console.groupEnd();
+
+
+    this.clearApiErrors();
+
+    const status = getApiErrorStatus(error);
+
+
+    // ===================================================
+    // HTTP 400
+    // ===================================================
+
+   if (
+  status === 400 ||
+  status === 409
+) {
+
+      const errors = error.errors ?? [];
+
+      const mappedErrors: Record<string, string[]> = {};
+
+      const unsupportedFields: string[] = [];
+
+
+      const supportedFields = new Set([
+        'username',
+        'name',
+        'currentPassword',
+        'newPassword',
+        'confirmPassword',
+      ]);
+
+
+      for (const item of errors) {
+
+        const field = String(
+          item.field ?? '',
+        ).trim();
+
+        const messages = Array.isArray(item.messages)
+          ? item.messages.map((message) => String(message))
+          : [];
+
+
+        if (
+          !field ||
+          !supportedFields.has(field)
+        ) {
+
+          unsupportedFields.push(
+            field || '(field không xác định)',
+          );
+
+          continue;
+        }
+
+
+        if (messages.length > 0) {
+
+          mappedErrors[field] = [
+            ...(mappedErrors[field] ?? []),
+            ...messages,
+          ];
+        }
+      }
+
+
+      // Username
+
+      this.nameError =
+        mappedErrors['username']?.[0] ??
+        mappedErrors['name']?.[0] ??
+        '';
+
+
+      // Password
+
+      this.fieldErrors = {
+
+        currentPassword:
+          mappedErrors['currentPassword'] ?? [],
+
+        newPassword:
+          mappedErrors['newPassword'] ?? [],
+
+        confirmPassword:
+          mappedErrors['confirmPassword'] ?? [],
+      };
+
+
+      const hasSupportedFieldError =
+        !!this.nameError ||
+        this.fieldErrors['currentPassword'].length > 0 ||
+        this.fieldErrors['newPassword'].length > 0 ||
+        this.fieldErrors['confirmPassword'].length > 0;
+
+
+      // Có field lạ hoặc không có lỗi field hợp lệ.
+
+      if (
+        unsupportedFields.length > 0 ||
+        !hasSupportedFieldError
+      ) {
+
+        this.pageError = this.createPageError(error);
+      }
+
+      return;
+    }
+
+
+    // ===================================================
+    // NETWORK ERROR
+    // ===================================================
+
+    if (isApiNetworkError(error)) {
+
+      this.pageError = toApiPageError(error);
+
+      return;
+    }
+
+
+    // ===================================================
+    // OTHER HTTP ERRORS
+    // ===================================================
+
+    this.pageError = this.createPageError(error);
+  }
 
 
   // =====================================================
@@ -81,25 +344,9 @@ export class Profile implements OnInit {
 
   nameError = '';
 
-  emailError = '';
-
   profileMessage = '';
 
-  profileError = '';
 
-
-  /**
-   * Lưu dữ liệu người dùng đang muốn thay đổi.
-   *
-   * email:
-   *   email mới
-   *
-   * username:
-   *   username mới
-   *
-   * userId:
-   *   ID người dùng hiện tại
-   */
   pendingProfile = {
     userId: '',
     username: '',
@@ -108,45 +355,22 @@ export class Profile implements OnInit {
 
 
   // =====================================================
-  // EMAIL OTP MODAL
-  // =====================================================
-
-  emailModalOpen = false;
-
-  emailCode = '';
-
-  emailCodeError = '';
-
-  emailMessage = '';
-
-
-  // =====================================================
   // PASSWORD MODAL
   // =====================================================
 
   passwordModalOpen = false;
 
-  passwords: Record<
-    PasswordField,
-    string
-  > = {
+  passwords: Record<PasswordField, string> = {
     current: '',
     next: '',
     confirm: '',
   };
 
-
-  showPasswords: Record<
-    PasswordField,
-    boolean
-  > = {
+  showPasswords: Record<PasswordField, boolean> = {
     current: false,
     next: false,
     confirm: false,
   };
-
-
-  passwordError = '';
 
   passwordMessage = '';
 
@@ -157,31 +381,30 @@ export class Profile implements OnInit {
 
   constructor() {
 
-    /**
-     * Đồng bộ dữ liệu user từ Store vào form.
-     *
-     * Chỉ khởi tạo một lần để tránh việc
-     * Store thay đổi làm ghi đè dữ liệu
-     * mà người dùng đang nhập.
-     */
     effect(() => {
 
-      const currentUser =
-        this.user();
+      const currentUser = this.user();
 
-      if (
-        currentUser &&
-        !this.formInitialized
-      ) {
+  
 
-        this.name =
-          currentUser.username;
 
-        this.email =
-          currentUser.email;
+      if (currentUser) {
 
-        this.formInitialized = true;
+        if (!this.formInitialized) {
+
+          this.name = currentUser.username;
+
+          this.email = currentUser.email;
+
+          this.formInitialized = true;
+        }
+
+      
+
+        return;
       }
+
+
     });
   }
 
@@ -192,7 +415,37 @@ export class Profile implements OnInit {
 
   ngOnInit(): void {
 
+    // SSR: Không đăng ký listener và không dispatch API.
+
+    if (!this.isBrowser) {
+      return;
+    }
+
+
+    // Đăng ký listener trước khi dispatch action.
+
     this.listenAuthActions();
+
+
+    // Xóa lỗi cũ khi vào trang.
+
+    this.pageError = null;
+
+    this.fieldErrors = {};
+
+    this.nameError = '';
+
+
+    // Bắt đầu tải dữ liệu Profile.
+
+    this.pageLoading.set(true);
+
+
+    // Chỉ Browser mới gọi API lấy thông tin người dùng.
+
+    this.store.dispatch(
+      AuthActions.getMe(),
+    );
   }
 
 
@@ -202,165 +455,78 @@ export class Profile implements OnInit {
 
   private listenAuthActions(): void {
 
-    // ===================================================
-    // SEND EMAIL RESET OTP SUCCESS
-    // ===================================================
-
-    this.actions$
-      .pipe(
-        ofType(
-          AuthActions.sendEmailResetOtpSuccess,
-        ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
-      )
-      .subscribe(
-        ({ response }) => {
-
-          console.log(
-            '[Profile] Send email OTP success:',
-            response,
-          );
-
-          /**
-           * Reducer đã lưu:
-           *
-           * emailResetSessionId =
-           * response.data.sessionId
-           *
-           * vào AuthState.
-           */
-
-          this.emailModalOpen =
-            true;
-
-          this.emailCode = '';
-
-          this.emailCodeError = '';
-
-          this.emailMessage =
-            'Mã xác nhận đã được gửi đến email mới.';
-
-          this.profileError = '';
-        },
-      );
-
 
     // ===================================================
-    // SEND EMAIL RESET OTP FAILURE
+    // GET ME SUCCESS
     // ===================================================
 
     this.actions$
       .pipe(
         ofType(
-          AuthActions.sendEmailResetOtpFailure,
+          AuthActions.getMeSuccess,
         ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
+        takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(
-        ({ error }) => {
+      .subscribe(({ user }) => {
 
-          console.error(
-            '[Profile] Send email OTP failure:',
-            error,
-          );
+        console.log(
+          '[Profile] Get current user success:',
+          user,
+        );
 
-          this.profileError =
-            this.getErrorMessage(error);
-        },
-      );
+
+        // Cập nhật dữ liệu mới nhất từ backend.
+
+        this.name = user.username;
+
+        this.email = user.email;
+
+        this.formInitialized = true;
+
+
+        // Kết thúc loading.
+
+        this.pageLoading.set(false);
+
+
+        // Xóa lỗi tải dữ liệu trước đó.
+
+        this.pageError = null;
+
+        this.fieldErrors = {};
+
+        this.nameError = '';
+      });
 
 
     // ===================================================
-    // RESET EMAIL SUCCESS
+    // GET ME FAILURE
     // ===================================================
 
     this.actions$
       .pipe(
         ofType(
-          AuthActions.resetEmailSuccess,
+          AuthActions.getMeFailure,
         ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
+        takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(
-        ({ response }) => {
+      .subscribe(({ error }) => {
 
-          console.log(
-            '[Profile] Reset email success:',
-            response,
-          );
-
-          this.emailModalOpen =
-            false;
-
-          this.emailCode = '';
-
-          this.emailCodeError = '';
-
-          this.emailMessage = '';
-
-          this.profileError = '';
-
-          this.emailError = '';
-
-          this.profileMessage =
-            'Email đã được cập nhật thành công.';
+        console.error(
+          '[Profile] Get current user failure:',
+          error,
+        );
 
 
-          /**
-           * Reset email thành công.
-           *
-           * Reducer đã:
-           *
-           * emailResetSessionId = null
-           *
-           * và cập nhật user nếu backend
-           * trả về user.
-           *
-           * Refresh lại user để đảm bảo
-           * Store có dữ liệu mới nhất.
-           */
-          this.store.dispatch(
-            AuthActions.refresh(),
-          );
-        },
-      );
+        // Kết thúc loading.
+
+        this.pageLoading.set(false);
 
 
-    // ===================================================
-    // RESET EMAIL FAILURE
-    // ===================================================
+        // Hiển thị lỗi backend.
 
-    this.actions$
-      .pipe(
-        ofType(
-          AuthActions.resetEmailFailure,
-        ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
-      )
-      .subscribe(
-        ({ error }) => {
-
-          console.error(
-            '[Profile] Reset email failure:',
-            error,
-          );
-
-          this.emailCodeError =
-            this.getErrorMessage(error);
-        },
-      );
+        this.handleApiError(error);
+      });
 
 
     // ===================================================
@@ -372,76 +538,54 @@ export class Profile implements OnInit {
         ofType(
           AuthActions.refreshSuccess,
         ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
+        takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(
-        ({ response }) => {
+      .subscribe(({ response }) => {
 
-          console.log(
-            '[Profile] Refresh success:',
-            response,
+        console.log(
+          '[Profile] Refresh success:',
+          response,
+        );
+
+
+        const currentUser = this.user();
+
+        if (!currentUser) {
+          return;
+        }
+
+
+        this.email = currentUser.email;
+
+
+        if (
+          this.pendingProfile.username &&
+          this.pendingProfile.username !==
+            currentUser.username
+        ) {
+
+          this.store.dispatch(
+            AuthActions.updateUsername({
+              data: {
+                userId: currentUser.userId,
+                username: this.pendingProfile.username,
+              },
+            }),
           );
 
-          const currentUser =
-            this.user();
-
-          if (!currentUser) {
-            return;
-          }
+          return;
+        }
 
 
-          /**
-           * Cập nhật email trên form
-           * từ user mới nhất.
-           */
-          this.email =
-            currentUser.email;
+        this.name = currentUser.username;
 
 
-          /**
-           * Nếu username cũng thay đổi
-           * trong cùng lần Save Profile,
-           * thì sau khi email reset thành công
-           * mới tiếp tục update username.
-           */
-          if (
-            this.pendingProfile.username &&
-            this.pendingProfile.username !==
-              currentUser.username
-          ) {
-
-            this.store.dispatch(
-              AuthActions.updateUsername({
-                data: {
-                  userId:
-                    currentUser.userId,
-
-                  username:
-                    this.pendingProfile.username,
-                },
-              }),
-            );
-
-            return;
-          }
-
-
-          /**
-           * Không còn username cần update.
-           */
-          this.name =
-            currentUser.username;
-
-          this.pendingProfile = {
-            userId: '',
-            username: '',
-            email: '',
-          };
-        },
-      );
+        this.pendingProfile = {
+          userId: '',
+          username: '',
+          email: '',
+        };
+      });
 
 
     // ===================================================
@@ -453,23 +597,17 @@ export class Profile implements OnInit {
         ofType(
           AuthActions.refreshFailure,
         ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
+        takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(
-        ({ error }) => {
+      .subscribe(({ error }) => {
 
-          console.error(
-            '[Profile] Refresh failure:',
-            error,
-          );
+        console.error(
+          '[Profile] Refresh failure:',
+          error,
+        );
 
-          this.profileError =
-            this.getErrorMessage(error);
-        },
-      );
+        this.handleApiError(error);
+      });
 
 
     // ===================================================
@@ -481,37 +619,30 @@ export class Profile implements OnInit {
         ofType(
           AuthActions.updateUsernameSuccess,
         ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
+        takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(
-        () => {
+      .subscribe(() => {
 
-          this.name =
-            this.pendingProfile.username ||
-            this.name;
-
-          this.nameError = '';
-
-          this.profileError = '';
-
-          this.profileMessage =
-            'Thông tin cá nhân đã được cập nhật.';
+        this.name =
+          this.pendingProfile.username ||
+          this.name;
 
 
-          /**
-           * Xóa dữ liệu pending sau khi
-           * toàn bộ quá trình hoàn tất.
-           */
-          this.pendingProfile = {
-            userId: '',
-            username: '',
-            email: '',
-          };
-        },
-      );
+        this.nameError = '';
+
+        this.clearApiErrors();
+
+
+        this.profileMessage =
+          'Thông tin cá nhân đã được cập nhật.';
+
+
+        this.pendingProfile = {
+          userId: '',
+          username: '',
+          email: '',
+        };
+      });
 
 
     // ===================================================
@@ -523,23 +654,17 @@ export class Profile implements OnInit {
         ofType(
           AuthActions.updateUsernameFailure,
         ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
+        takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(
-        ({ error }) => {
+      .subscribe(({ error }) => {
 
-          console.error(
-            '[Profile] Update username failure:',
-            error,
-          );
+        console.error(
+          '[Profile] Update username failure:',
+          error,
+        );
 
-          this.profileError =
-            this.getErrorMessage(error);
-        },
-      );
+        this.handleApiError(error);
+      });
 
 
     // ===================================================
@@ -551,32 +676,30 @@ export class Profile implements OnInit {
         ofType(
           AuthActions.changePasswordSuccess,
         ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
+        takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(
-        () => {
+      .subscribe(() => {
 
-          this.passwords = {
-            current: '',
-            next: '',
-            confirm: '',
-          };
+        this.passwords = {
+          current: '',
+          next: '',
+          confirm: '',
+        };
 
-          this.showPasswords = {
-            current: false,
-            next: false,
-            confirm: false,
-          };
 
-          this.passwordError = '';
+        this.showPasswords = {
+          current: false,
+          next: false,
+          confirm: false,
+        };
 
-          this.passwordMessage =
-            'Mật khẩu đã được thay đổi thành công.';
-        },
-      );
+
+        this.clearApiErrors();
+
+
+        this.passwordMessage =
+          'Mật khẩu đã được thay đổi thành công.';
+      });
 
 
     // ===================================================
@@ -588,23 +711,17 @@ export class Profile implements OnInit {
         ofType(
           AuthActions.changePasswordFailure,
         ),
-
-        takeUntilDestroyed(
-          this.destroyRef,
-        ),
+        takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(
-        ({ error }) => {
+      .subscribe(({ error }) => {
 
-          console.error(
-            '[Profile] Change password failure:',
-            error,
-          );
+        console.error(
+          '[Profile] Change password failure:',
+          error,
+        );
 
-          this.passwordError =
-            this.getErrorMessage(error);
-        },
-      );
+        this.handleApiError(error);
+      });
   }
 
 
@@ -614,97 +731,30 @@ export class Profile implements OnInit {
 
   saveProfile(): void {
 
-    const currentUser =
-      this.user();
-
-    if (!currentUser) {
-
-      this.profileError =
-        'Không tìm thấy thông tin người dùng. Vui lòng đăng nhập lại.';
-
-      return;
-    }
-
-
-    const username =
-      this.name.trim();
-
-    const email =
-      this.email
-        .trim()
-        .toLowerCase();
-
-
-    this.nameError = '';
-
-    this.emailError = '';
+    this.clearApiErrors();
 
     this.profileMessage = '';
 
-    this.profileError = '';
 
+    const currentUser = this.user();
 
-    // ===================================================
-    // VALIDATE USERNAME
-    // ===================================================
-
-    if (username.length < 3) {
-
-      this.nameError =
-        'Tên hiển thị phải có ít nhất 3 ký tự.';
-
+    if (!currentUser) {
       return;
     }
 
 
-    // ===================================================
-    // VALIDATE EMAIL
-    // ===================================================
-
-    if (!email) {
-
-      this.emailError =
-        'Vui lòng nhập email.';
-
-      return;
-    }
-
-
-    const emailPattern =
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-
-    if (
-      !emailPattern.test(email)
-    ) {
-
-      this.emailError =
-        'Email không đúng định dạng.';
-
-      return;
-    }
+    const username = this.name.trim();
 
 
     // ===================================================
     // CHECK CHANGES
     // ===================================================
 
-    const emailChanged =
-      email !==
-      currentUser.email
-        .trim()
-        .toLowerCase();
-
-
     const usernameChanged =
-      username !==
-      currentUser.username;
+      username !== currentUser.username;
 
 
-    if (
-      !emailChanged &&
-      !usernameChanged
-    ) {
+    if (!usernameChanged) {
 
       this.profileMessage =
         'Thông tin không có thay đổi.';
@@ -718,237 +768,24 @@ export class Profile implements OnInit {
     // ===================================================
 
     this.pendingProfile = {
-      userId:
-        currentUser.userId,
-
+      userId: currentUser.userId,
       username,
-
-      email,
+      email: currentUser.email,
     };
 
 
     // ===================================================
-    // EMAIL CHANGED
-    // ===================================================
-
-    if (emailChanged) {
-
-      this.emailCode = '';
-
-      this.emailCodeError = '';
-
-      this.emailMessage = '';
-
-
-      /**
-       * Chỉ gửi email + emailNew.
-       *
-       * Backend sẽ tạo sessionId.
-       *
-       * Response:
-       *
-       * {
-       *   data: {
-       *     sessionId,
-       *     message,
-       *     expiresIn
-       *   }
-       * }
-       *
-       * Reducer tự lưu sessionId
-       * vào:
-       *
-       * emailResetSessionId
-       */
-      this.store.dispatch(
-        AuthActions.sendEmailResetOtp({
-          data: {
-            email:
-              currentUser.email,
-
-            emailNew:
-              email,
-          },
-        }),
-      );
-
-      return;
-    }
-
-
-    // ===================================================
-    // ONLY USERNAME CHANGED
+    // UPDATE USERNAME
     // ===================================================
 
     this.store.dispatch(
       AuthActions.updateUsername({
         data: {
-          userId:
-            currentUser.userId,
-
+          userId: currentUser.userId,
           username,
         },
       }),
     );
-  }
-
-
-  // =====================================================
-  // CONFIRM EMAIL OTP
-  // =====================================================
-
-  confirmNewEmail(): void {
-
-    const currentUser =
-      this.user();
-
-    if (!currentUser) {
-
-      this.emailCodeError =
-        'Không tìm thấy thông tin người dùng.';
-
-      return;
-    }
-
-
-    // ===================================================
-    // GET OTP
-    // ===================================================
-
-    const otp =
-      this.emailCode.trim();
-
-
-    if (!/^\d{6}$/.test(otp)) {
-
-      this.emailCodeError =
-        'Vui lòng nhập đủ mã xác nhận gồm 6 số.';
-
-      return;
-    }
-
-
-    // ===================================================
-    // GET SESSION ID FROM STORE
-    // ===================================================
-
-    const sessionId =
-      this.emailResetSessionId();
-
-
-    if (!sessionId) {
-
-      this.emailCodeError =
-        'Phiên xác thực đã hết hạn. Vui lòng gửi lại mã xác nhận.';
-
-      return;
-    }
-
-
-    this.emailCodeError = '';
-
-
-    // ===================================================
-    // RESET EMAIL
-    // ===================================================
-
-    this.store.dispatch(
-      AuthActions.resetEmail({
-        data: {
-          email:
-            currentUser.email,
-
-          newEmail:
-            this.pendingProfile.email,
-
-          otp,
-
-          sessionId,
-        },
-      }),
-    );
-  }
-
-
-  // =====================================================
-  // RESEND EMAIL OTP
-  // =====================================================
-
-  resendEmailCode(): void {
-
-    const currentUser =
-      this.user();
-
-    if (
-      !currentUser ||
-      !this.pendingProfile.email
-    ) {
-      return;
-    }
-
-
-    this.emailCode = '';
-
-    this.emailCodeError = '';
-
-    this.emailMessage = '';
-
-
-    /**
-     * Gửi request mới.
-     *
-     * Backend tạo sessionId mới.
-     *
-     * Reducer sẽ ghi đè:
-     *
-     * emailResetSessionId
-     *
-     * bằng sessionId mới.
-     */
-    this.store.dispatch(
-      AuthActions.sendEmailResetOtp({
-        data: {
-          email:
-            currentUser.email,
-
-          emailNew:
-            this.pendingProfile.email,
-        },
-      }),
-    );
-  }
-
-
-  // =====================================================
-  // EMAIL CODE INPUT
-  // =====================================================
-
-  onEmailCodeInput(
-    value: string,
-  ): void {
-
-    this.emailCode =
-      value
-        .replace(/\D/g, '')
-        .slice(0, 6);
-
-    this.emailCodeError = '';
-  }
-
-
-  // =====================================================
-  // CLOSE EMAIL MODAL
-  // =====================================================
-
-  closeEmailModal(): void {
-
-    this.emailModalOpen = false;
-
-    this.emailCode = '';
-
-    this.emailCodeError = '';
-
-    this.emailMessage = '';
   }
 
 
@@ -960,7 +797,7 @@ export class Profile implements OnInit {
 
     this.passwordModalOpen = true;
 
-    this.passwordError = '';
+    this.clearApiErrors();
 
     this.passwordMessage = '';
   }
@@ -972,9 +809,16 @@ export class Profile implements OnInit {
 
   changePassword(): void {
 
-    this.passwordError = '';
+    this.clearApiErrors();
 
     this.passwordMessage = '';
+
+
+    const currentUser = this.user();
+
+    if (!currentUser) {
+      return;
+    }
 
 
     const currentPassword =
@@ -988,126 +832,15 @@ export class Profile implements OnInit {
 
 
     // ===================================================
-    // CURRENT PASSWORD
-    // ===================================================
-
-    if (!currentPassword) {
-
-      this.passwordError =
-        'Vui lòng nhập mật khẩu hiện tại.';
-
-      return;
-    }
-
-
-    // ===================================================
-    // PASSWORD LENGTH
-    // ===================================================
-
-    if (
-      newPassword.length < 8
-    ) {
-
-      this.passwordError =
-        'Mật khẩu phải có ít nhất 8 ký tự.';
-
-      return;
-    }
-
-
-    // ===================================================
-    // LOWERCASE + UPPERCASE
-    // ===================================================
-
-    if (
-      !/[a-z]/.test(newPassword) ||
-      !/[A-Z]/.test(newPassword)
-    ) {
-
-      this.passwordError =
-        'Mật khẩu phải gồm cả chữ hoa và chữ thường.';
-
-      return;
-    }
-
-
-    // ===================================================
-    // NUMBER
-    // ===================================================
-
-    if (
-      !/\d/.test(newPassword)
-    ) {
-
-      this.passwordError =
-        'Mật khẩu phải có ít nhất một chữ số.';
-
-      return;
-    }
-
-
-    // ===================================================
-    // CONFIRM PASSWORD
-    // ===================================================
-
-    if (
-      newPassword !==
-      confirmPassword
-    ) {
-
-      this.passwordError =
-        'Mật khẩu xác nhận không khớp.';
-
-      return;
-    }
-
-
-    // ===================================================
-    // PASSWORD MUST CHANGE
-    // ===================================================
-
-    if (
-      currentPassword ===
-      newPassword
-    ) {
-
-      this.passwordError =
-        'Mật khẩu mới phải khác mật khẩu hiện tại.';
-
-      return;
-    }
-
-
-    // ===================================================
-    // CURRENT USER
-    // ===================================================
-
-    const currentUser =
-      this.user();
-
-    if (!currentUser) {
-
-      this.passwordError =
-        'Không tìm thấy thông tin người dùng. Vui lòng đăng nhập lại.';
-
-      return;
-    }
-
-
-    // ===================================================
     // DISPATCH CHANGE PASSWORD
     // ===================================================
 
     this.store.dispatch(
       AuthActions.changePassword({
         data: {
-          userId:
-            currentUser.userId,
-
+          userId: currentUser.userId,
           currentPassword,
-
           newPassword,
-
           confirmPassword,
         },
       }),
@@ -1119,9 +852,7 @@ export class Profile implements OnInit {
   // TOGGLE PASSWORD
   // =====================================================
 
-  togglePassword(
-    field: PasswordField,
-  ): void {
+  togglePassword(field: PasswordField): void {
 
     this.showPasswords[field] =
       !this.showPasswords[field];
@@ -1136,11 +867,13 @@ export class Profile implements OnInit {
 
     this.passwordModalOpen = false;
 
+
     this.passwords = {
       current: '',
       next: '',
       confirm: '',
     };
+
 
     this.showPasswords = {
       current: false,
@@ -1148,9 +881,10 @@ export class Profile implements OnInit {
       confirm: false,
     };
 
-    this.passwordError = '';
 
     this.passwordMessage = '';
+
+    this.clearApiErrors();
   }
 
 
@@ -1165,31 +899,4 @@ export class Profile implements OnInit {
     );
   }
 
-
-  // =====================================================
-  // ERROR HELPER
-  // =====================================================
-
-  private getErrorMessage(
-    error: ApiErrorResponse,
-  ): string {
-
-    if (
-      error.errors?.length
-    ) {
-
-      return error.errors
-        .flatMap(
-          (item) =>
-            item.messages,
-        )
-        .join(' ');
-    }
-
-
-    return (
-      error.message ||
-      'Đã xảy ra lỗi. Vui lòng thử lại.'
-    );
-  }
 }

@@ -1,6 +1,6 @@
 
-
 import { ApiErrorResponse } from '../../../shared/models/auth/auth.model';
+
 import {
   PublicNewsDetail,
   PublicNewsListItem,
@@ -11,41 +11,56 @@ import {
 export interface NewsPublicState {
   breakingNews: PublicNewsListItem[];
   breakingNewsLoading: boolean;
+  breakingNewsError: ApiErrorResponse | null;
 
   listing: PublicNewsListResponse<PublicNewsListItem> | null;
+  listingLoading: boolean;
+  listingError: ApiErrorResponse | null;
+
   searchResults: PublicNewsListResponse<PublicNewsListItem> | null;
+  searchLoading: boolean;
+  searchError: ApiErrorResponse | null;
 
   trending: PublicNewsListItem[];
-  selectedNews: PublicNewsDetail | null;
-  related: PublicNewsRelatedResponse | null;
-
-  // Loading
-  listingLoading: boolean;
-  searchLoading: boolean;
   trendingLoading: boolean;
-  detailLoading: boolean;
-  relatedLoading: boolean;
+  trendingError: ApiErrorResponse | null;
 
-  // Error
+  selectedNews: PublicNewsDetail | null;
+  detailLoading: boolean;
+  detailError: ApiErrorResponse | null;
+
+  related: PublicNewsRelatedResponse | null;
+  relatedLoading: boolean;
+  relatedError: ApiErrorResponse | null;
+
+
   error: ApiErrorResponse | null;
 }
 
 export const initialNewsPublicState: NewsPublicState = {
   breakingNews: [],
   breakingNewsLoading: false,
+  breakingNewsError: null,
 
   listing: null,
+  listingLoading: false,
+  listingError: null,
+
   searchResults: null,
+  searchLoading: false,
+  searchError: null,
 
   trending: [],
-  selectedNews: null,
-  related: null,
-
-  listingLoading: false,
-  searchLoading: false,
   trendingLoading: false,
+  trendingError: null,
+
+  selectedNews: null,
   detailLoading: false,
+  detailError: null,
+
+  related: null,
   relatedLoading: false,
+  relatedError: null,
 
   error: null,
 };

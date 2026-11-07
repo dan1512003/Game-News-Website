@@ -3,20 +3,44 @@ import {
   OnInit,
   computed,
   inject,
+  signal,
+  PLATFORM_ID,
+  DestroyRef,
 } from '@angular/core';
 
+import {
+  isPlatformBrowser,
+} from '@angular/common';
+
 import { RouterLink } from '@angular/router';
+
 import { Store } from '@ngrx/store';
+import { Actions, ofType } from '@ngrx/effects';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
+// API ERROR
+import {
+  ApiPageError,
+  toApiPageError,
+} from '../../../../shared/utils/api-error.util';
 
+// NEWS MODEL
+import {
+  PublicNewsListItem,
+  PublicNewsQuery,
+} from '../../../../store/news-public/models/news-public.model';
 
-import { PublicNewsListItem, PublicNewsQuery } from '../../../../store/news-public/models/news-public.model';
-
+// NEWS ACTIONS
 import {
   loadPublicListing,
+  loadPublicListingSuccess,
+  loadPublicListingFailure,
   loadTrendingNews,
+  loadTrendingNewsSuccess,
+  loadTrendingNewsFailure,
 } from '../../../../store/news-public/store/news-public.actions';
 
+// NEWS SELECTORS
 import {
   selectNewsPublicError,
   selectPublicListingLoading,
@@ -25,6 +49,7 @@ import {
   selectTrendingNews,
   selectTrendingNewsLoading,
 } from '../../../../store/news-public/store/news-public.selectors';
+
 import { AppState } from '../../../../app.state';
 
 @Component({
@@ -36,8 +61,91 @@ import { AppState } from '../../../../app.state';
 })
 export class Home implements OnInit {
   private readonly store = inject(Store<AppState>);
+  private readonly actions$ = inject(Actions);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly platformId = inject(PLATFORM_ID);
 
-  // Dữ liệu từ NgRx Store
+  // ============================================================
+  // BROWSER / SSR
+  // ============================================================
+
+  private get isBrowser(): boolean {
+    return isPlatformBrowser(this.platformId);
+  }
+
+  private dispatchBrowser(action: any): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.store.dispatch(action);
+  }
+
+  // ============================================================
+  // PAGE REQUESTS
+  // ============================================================
+
+  private readonly completedRequests = signal<Set<string>>(
+    new Set(),
+  );
+
+  private readonly requiredRequests = signal<string[]>([
+    'listing',
+    'trending',
+  ]);
+
+  readonly hasLoadedPage = computed(() => {
+    const completed = this.completedRequests();
+
+    return this.requiredRequests().every(
+      request => completed.has(request),
+    );
+  });
+
+  readonly pageLoading = computed(() => {
+    const required = this.requiredRequests();
+
+    return (
+      !this.hasLoadedPage() ||
+      this.listingLoading() ||
+      (
+        required.includes('trending') &&
+        this.trendingLoading()
+      )
+    );
+  });
+
+  readonly pageError = computed<ApiPageError | null>(() => {
+    if (!this.hasLoadedPage()) {
+      return null;
+    }
+
+    const error = this.error();
+
+    return error ? toApiPageError(error) : null;
+  });
+
+  private markRequestCompleted(name: string): void {
+    this.completedRequests.update(current => {
+      const next = new Set(current);
+
+      next.add(name);
+
+      return next;
+    });
+  }
+
+  private resetCompletedRequests(
+    required: string[],
+  ): void {
+    this.completedRequests.set(new Set());
+    this.requiredRequests.set(required);
+  }
+
+  // ============================================================
+  // NGRX SELECTORS
+  // ============================================================
+
   readonly newsItems = this.store.selectSignal(
     selectPublicNewsItems,
   );
@@ -62,7 +170,10 @@ export class Home implements OnInit {
     selectNewsPublicError,
   );
 
-  // Bài nổi bật lấy từ dữ liệu API, không dùng mock
+  // ============================================================
+  // PAGE DATA
+  // ============================================================
+
   readonly heroArticle = computed(
     () => this.newsItems()[0] ?? null,
   );
@@ -79,26 +190,102 @@ export class Home implements OnInit {
 
   page = 1;
 
+  // ============================================================
+  // ACTION SUBSCRIPTIONS
+  // Chỉ đăng ký trên Browser.
+  // ============================================================
+
+  private initializeSubscriptions(): void {
+    // LISTING
+
+    this.actions$
+      .pipe(
+        ofType(
+          loadPublicListingSuccess,
+          loadPublicListingFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.markRequestCompleted('listing');
+      });
+
+    // TRENDING
+
+    this.actions$
+      .pipe(
+        ofType(
+          loadTrendingNewsSuccess,
+          loadTrendingNewsFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.markRequestCompleted('trending');
+      });
+  }
+
+  // ============================================================
+  // INIT
+  // ============================================================
+
   ngOnInit(): void {
+    // SSR: Không đăng ký subscription và không dispatch API.
+    if (!this.isBrowser) {
+      return;
+    }
+
+    // Browser: Đăng ký subscription trước khi dispatch API.
+    this.initializeSubscriptions();
+
+    this.loadInitialData();
+  }
+
+  // ============================================================
+  // INITIAL DATA
+  // ============================================================
+
+  private loadInitialData(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.resetCompletedRequests([
+      'listing',
+      'trending',
+    ]);
+
     this.loadPage(1);
 
-    this.store.dispatch(
+    this.dispatchBrowser(
       loadTrendingNews({ limit: 5 }),
     );
   }
 
-private loadPage(page: number): void {
-  this.page = page;
+  // ============================================================
+  // LOAD PAGE
+  // ============================================================
 
-  const query: PublicNewsQuery = {
-    page,
-    limit: this.PER_PAGE,
-  };
+  private loadPage(page: number): void {
+    if (!this.isBrowser) {
+      return;
+    }
 
-  this.store.dispatch(
-    loadPublicListing({ query }),
-  );
-}
+    this.page = page;
+
+    const query: PublicNewsQuery = {
+      page,
+      limit: this.PER_PAGE,
+    };
+
+    this.dispatchBrowser(
+      loadPublicListing({ query }),
+    );
+  }
+
+  // ============================================================
+  // PAGINATION DATA
+  // ============================================================
 
   get total(): number {
     return this.listingPagination()?.total ?? 0;
@@ -155,8 +342,13 @@ private loadPage(page: number): void {
     ];
   }
 
+  // ============================================================
+  // PAGINATION ACTIONS
+  // ============================================================
+
   goTo(page: number): void {
     if (
+      !this.isBrowser ||
       page < 1 ||
       page > this.totalPages ||
       page === this.currentPage ||
@@ -164,6 +356,12 @@ private loadPage(page: number): void {
     ) {
       return;
     }
+
+    // Chuyển trang chỉ cần chờ listing.
+    // Không cần tải lại trending.
+    this.resetCompletedRequests([
+      'listing',
+    ]);
 
     this.loadPage(page);
 
@@ -181,6 +379,10 @@ private loadPage(page: number): void {
     this.goTo(this.currentPage + 1);
   }
 
+  // ============================================================
+  // CATEGORY / AUTHOR
+  // ============================================================
+
   getCategory(article: PublicNewsListItem): string {
     return article.category?.name ?? 'Gaming';
   }
@@ -188,6 +390,10 @@ private loadPage(page: number): void {
   getAuthor(article: PublicNewsListItem): string {
     return article.author?.username ?? 'GameZone';
   }
+
+  // ============================================================
+  // DATE
+  // ============================================================
 
   getDate(value: Date | string | null): string {
     if (!value) {
@@ -216,6 +422,10 @@ private loadPage(page: number): void {
     });
   }
 
+  // ============================================================
+  // VIEWS
+  // ============================================================
+
   getViews(value: number | string): string {
     const views = Number(value);
 
@@ -238,6 +448,10 @@ private loadPage(page: number): void {
     return String(views);
   }
 
+  // ============================================================
+  // CATEGORY URL
+  // ============================================================
+
   getCategoryUrl(category: string): string {
     switch (category.toLowerCase()) {
       case 'pc & console':
@@ -255,19 +469,27 @@ private loadPage(page: number): void {
     }
   }
 
+  // ============================================================
+  // THUMBNAIL URL
+  // ============================================================
+
   private readonly API_URL = 'http://localhost:3001';
 
-getThumbnailUrl(thumbnail: string | null | undefined): string {
-  if (!thumbnail?.trim()) {
-    return 'assets/images/news-placeholder.jpg';
-  }
+  getThumbnailUrl(
+    thumbnail: string | null | undefined,
+  ): string {
+    if (!thumbnail?.trim()) {
+      return 'assets/images/news-placeholder.jpg';
+    }
 
-  // Backend trả về URL đầy đủ.
-  if (/^https?:\/\//i.test(thumbnail)) {
-    return thumbnail;
-  }
+    const path = thumbnail.trim();
 
-  // Backend trả về đường dẫn tương đối, ví dụ /uploads/news/abc.jpg.
-  return `${this.API_URL}/${thumbnail.replace(/^\/+/, '')}`;
-}
+    // Backend trả về URL đầy đủ.
+    if (/^https?:\/\//i.test(path)) {
+      return path;
+    }
+
+    // Backend trả về đường dẫn tương đối.
+    return `${this.API_URL}/${path.replace(/^\/+/, '')}`;
+  }
 }

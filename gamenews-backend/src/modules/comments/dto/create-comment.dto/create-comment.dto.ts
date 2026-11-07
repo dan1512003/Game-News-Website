@@ -19,7 +19,7 @@ export class CreateCommentDto {
   @MinLength(1, {
     message: 'Nội dung bình luận không được để trống',
   })
-  @MaxLength(5000, {
+  @MaxLength(5, {
     message: 'Nội dung bình luận không được vượt quá 5000 ký tự',
   })
   content: string;

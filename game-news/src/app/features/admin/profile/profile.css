@@ -1,6 +1,8 @@
 
 :host {
   display: block;
+  min-height: 0;
+  height: calc(100vh - 70px);
 
   --orange: #ff5c00;
   --orange-hover: #e05200;
@@ -26,19 +28,43 @@ button {
   cursor: pointer;
 }
 
-.profile-page {
-
-  height: calc(100vh - 70px);
-    overflow-y: auto;
-    overflow-x: hidden;
-
-    padding: 24px;
-
-  margin: 0 auto;
-
+button:disabled,
+input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
-/* HEADER */
+/* ==============================
+   PROFILE PAGE
+================================ */
+
+.profile-page {
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 24px;
+  margin: 0 auto;
+  scrollbar-width: thin;
+  scrollbar-color: #393027 transparent;
+}
+
+.profile-page::-webkit-scrollbar {
+  width: 6px;
+}
+
+.profile-page::-webkit-scrollbar-thumb {
+  background: #393027;
+  border-radius: 10px;
+}
+
+.profile-page::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ==============================
+   HEADER
+================================ */
 
 .profile-header {
   display: flex;
@@ -75,14 +101,17 @@ button {
   background: transparent;
   color: #f87171;
   font-size: 13px;
-  transition: border-color 0.2s;
+  transition: border-color 0.2s, background 0.2s;
 }
 
-.logout-button:hover {
+.logout-button:hover:not(:disabled) {
   border-color: rgb(239 68 68 / 70%);
+  background: rgb(127 29 29 / 10%);
 }
 
-/* LAYOUT */
+/* ==============================
+   LAYOUT
+================================ */
 
 .profile-layout {
   display: grid;
@@ -98,7 +127,9 @@ button {
   background: #0d0d0d;
 }
 
-/* USER SIDEBAR */
+/* ==============================
+   USER CARD
+================================ */
 
 .user-card {
   padding: 24px;
@@ -181,7 +212,9 @@ button {
   color: var(--orange);
 }
 
-/* MAIN CONTENT */
+/* ==============================
+   MAIN CONTENT
+================================ */
 
 .profile-content {
   display: flex;
@@ -267,13 +300,6 @@ button {
   overflow-wrap: anywhere;
 }
 
-.field-hint {
-  margin: 7px 0 0;
-  color: #8a8179;
-  font-size: 11px;
-  line-height: 1.6;
-}
-
 .success-message {
   margin: 0;
   padding: 12px 16px;
@@ -284,6 +310,10 @@ button {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+
+/* ==============================
+   BUTTONS
+================================ */
 
 .primary-button {
   display: inline-flex;
@@ -300,10 +330,10 @@ button {
   letter-spacing: 1px;
   text-align: center;
   text-transform: uppercase;
-  transition: background 0.2s;
+  transition: background 0.2s, opacity 0.2s;
 }
 
-.primary-button:hover {
+.primary-button:hover:not(:disabled) {
   background: var(--orange-hover);
 }
 
@@ -311,7 +341,39 @@ button {
   align-self: flex-start;
 }
 
-/* PASSWORD SECURITY */
+.outline-button {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--orange);
+  background: transparent;
+  color: var(--orange);
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  transition: background 0.2s, color 0.2s;
+}
+
+.outline-button:hover:not(:disabled) {
+  background: var(--orange);
+  color: #fff;
+}
+
+.cancel-button {
+  padding: 12px 20px;
+  border: 1px solid #393027;
+  background: transparent;
+  color: #a8a29e;
+  font-size: 12px;
+  transition: border-color 0.2s;
+}
+
+.cancel-button:hover:not(:disabled) {
+  border-color: #6b6560;
+}
+
+/* ==============================
+   PASSWORD SECURITY
+================================ */
 
 .security-row {
   display: flex;
@@ -337,26 +399,9 @@ button {
   min-width: 0;
 }
 
-.outline-button {
-  flex-shrink: 0;
-  padding: 10px 16px;
-  border: 1px solid var(--orange);
-  background: transparent;
-  color: var(--orange);
-  font-size: 12px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  transition: background 0.2s, color 0.2s;
-}
-
-.outline-button:hover {
-  background: var(--orange);
-  color: #fff;
-}
-
-/* MODAL OVERLAY
-   Modal phải nằm phía trên backdrop.
-*/
+/* ==============================
+   MODAL OVERLAY
+================================ */
 
 .modal-overlay {
   position: fixed;
@@ -372,7 +417,9 @@ button {
   -webkit-backdrop-filter: blur(5px);
 }
 
-/* MODAL BOX */
+/* ==============================
+   MODAL
+================================ */
 
 .modal {
   position: relative;
@@ -388,8 +435,6 @@ button {
   border: 1px solid #393027;
   background: #0d0d0d;
   color: var(--text);
-  opacity: 1;
-  visibility: visible;
   box-shadow: 0 24px 70px rgb(0 0 0 / 65%);
   animation: modal-appear 0.18s ease-out;
 }
@@ -425,11 +470,6 @@ button {
   overflow-wrap: anywhere;
 }
 
-.modal-header .eyebrow {
-  margin-bottom: 6px;
-  font-size: 9px;
-}
-
 .modal-subtitle {
   margin: 6px 0 0;
   color: #a8a29e;
@@ -448,7 +488,7 @@ button {
   transition: color 0.2s;
 }
 
-.close-button:hover {
+.close-button:hover:not(:disabled) {
   color: var(--text);
 }
 
@@ -460,76 +500,9 @@ button {
   background: #0d0d0d;
 }
 
-.modal-description {
-  margin: 0;
-  color: #a8a29e;
-  font-size: 13px;
-  line-height: 1.8;
-  overflow-wrap: anywhere;
-}
-
-.modal-description strong {
-  color: #f0ede8;
-  overflow-wrap: anywhere;
-}
-
-.demo-code {
-  padding: 12px 16px;
-  border: 1px solid rgb(255 92 0 / 35%);
-  background: rgb(255 92 0 / 8%);
-}
-
-.demo-code p {
-  margin: 0;
-  color: #a8a29e;
-  font-size: 11px;
-}
-
-.demo-code strong {
-  display: block;
-  margin-top: 6px;
-  color: #ff8c00;
-  font-family: monospace;
-  font-size: 22px;
-  letter-spacing: 6px;
-}
-
-.resend-link {
-  align-self: flex-start;
-  margin-top: -8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--orange);
-  font-size: 12px;
-}
-
-.resend-link:hover {
-  color: #ff8c00;
-}
-
-.modal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 12px;
-  padding-top: 8px;
-}
-
-.cancel-button {
-  padding: 12px 20px;
-  border: 1px solid #393027;
-  background: transparent;
-  color: #a8a29e;
-  font-size: 12px;
-  transition: border-color 0.2s;
-}
-
-.cancel-button:hover {
-  border-color: #6b6560;
-}
-
-/* PASSWORD INPUT */
+/* ==============================
+   PASSWORD INPUT
+================================ */
 
 .password-input {
   display: flex;
@@ -562,14 +535,18 @@ button {
   font-size: 11px;
 }
 
-.password-input button:hover {
+.password-input button:hover:not(:disabled) {
   color: var(--orange);
 }
 
-.password-hint {
-  margin: -6px 0 0;
-  color: #a8a29e;
-  font-size: 11px;
+/* ==============================
+   PASSWORD MESSAGES
+================================ */
+
+.message-box {
+  padding: 12px;
+  border: 1px solid rgb(153 27 27 / 50%);
+  background: rgb(127 29 29 / 20%);
 }
 
 .forgot-password {
@@ -584,13 +561,62 @@ button {
   color: #ff8c00;
 }
 
-.message-box {
-  padding: 12px;
-  border: 1px solid rgb(153 27 27 / 50%);
-  background: rgb(127 29 29 / 20%);
+/* ==============================
+   MODAL ACTIONS
+================================ */
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 8px;
 }
 
-/* FOCUS */
+/* ==============================
+   COMMON API ERROR
+================================ */
+
+.profile-error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: calc(100vh - 70px);
+  padding: 32px 20px;
+  text-align: center;
+}
+
+.error-code {
+  margin-bottom: 16px;
+  color: var(--orange);
+  font-family: monospace;
+  font-size: clamp(48px, 8vw, 76px);
+  font-weight: 900;
+  line-height: 1;
+}
+
+.profile-error-state h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.error-message {
+  max-width: 500px;
+  margin: 12px 0 24px;
+  color: #a8a29e;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+
+/* ==============================
+   FOCUS
+================================ */
 
 button:focus-visible,
 a:focus-visible {
@@ -598,7 +624,40 @@ a:focus-visible {
   outline-offset: 3px;
 }
 
-/* RESPONSIVE */
+.news-page-state {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #080808;
+  color: #f0ede8;
+}
+
+.news-page-state p {
+  margin: 0;
+  color: #8a8580;
+  font-size: 14px;
+}
+
+.news-loading-spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid #292929;
+  border-top-color: #ff5c00;
+  border-radius: 50%;
+  animation: profileSpinner 0.75s linear infinite;
+}
+
+@keyframes profileSpinner {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* ==============================
+   RESPONSIVE TABLET
+================================ */
 
 @media (max-width: 760px) {
   .profile-layout {
@@ -613,6 +672,10 @@ a:focus-visible {
     font-size: 28px;
   }
 }
+
+/* ==============================
+   RESPONSIVE MOBILE
+================================ */
 
 @media (max-width: 520px) {
   .profile-page {

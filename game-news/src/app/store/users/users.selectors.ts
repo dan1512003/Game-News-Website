@@ -9,7 +9,10 @@ export const USER_FEATURE_KEY = 'user';
 
 export const selectUserState =
   createFeatureSelector<UserState>(USER_FEATURE_KEY);
-
+export const selectUsersLoading = createSelector(
+  selectUserState,
+  state => state.usersLoading,
+);
 // Dashboard
 export const selectUserDashboardStats = createSelector(
   selectUserState,

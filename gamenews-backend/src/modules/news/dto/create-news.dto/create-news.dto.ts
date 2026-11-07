@@ -3,6 +3,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -27,6 +28,7 @@ export class CreateContentBlockDto {
   ])
   type: ContentBlockType;
 
+   @IsNotEmpty()
   @IsString()
   content: string;
 
@@ -38,6 +40,7 @@ export class CreateContentBlockDto {
 
 export class CreateNewsDto {
   @IsString()
+  @IsNotEmpty()
   @MinLength(1)
   @MaxLength(255)
   title: string;
@@ -52,6 +55,7 @@ export class CreateNewsDto {
   summary?: string | null;
 
   @Type(() => Number)
+   @IsNotEmpty()
   @IsInt()
   @Min(1)
   categoryId: number;
@@ -112,6 +116,7 @@ export class CreateNewsDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(3)
   requirementNote?: string | null;
 
   @IsOptional()

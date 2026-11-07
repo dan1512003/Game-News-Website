@@ -1,8 +1,15 @@
+
+@if (successMessage(); as message) {
+  <div class="toast-container">
+    <div class="toast-message" role="status" aria-live="polite">
+      <span class="toast-icon">✓</span>
+      <span class="toast-text">{{ message }}</span>
+    </div>
+  </div>
+}
 <div class="news-page">
 
-  <!-- ================================================= -->
-  <!-- 403 MODAL: CHỈ HIỂN THỊ MODAL, KHÔNG HIỆN NỘI DUNG -->
-  <!-- ================================================= -->
+
 
   @if (forbiddenError()) {
     <div class="error-modal-overlay">
@@ -30,9 +37,6 @@
     </div>
   }
 
-  <!-- ================================================= -->
-  <!-- LOADING: CHỈ HIỂN THỊ MỘT SPINNER -->
-  <!-- ================================================= -->
 
   @else if (pageLoading()) {
     <div class="news-page-state">
@@ -46,9 +50,7 @@
     </div>
   }
 
-  <!-- ================================================= -->
-  <!-- OTHER HTTP ERRORS -->
-  <!-- ================================================= -->
+
 
   @else if (pageError(); as pageError) {
     <div class="news-page-state news-error-state">
@@ -62,9 +64,7 @@
     </div>
   }
 
-  <!-- ================================================= -->
-  <!-- MAIN CONTENT -->
-  <!-- ================================================= -->
+
 
   @else {
 
@@ -139,12 +139,6 @@
 
     </div>
 
-    <!-- SUCCESS -->
-    @if (successMessage()) {
-      <div class="success-message">
-        {{ successMessage() }}
-      </div>
-    }
 
     <!-- TABLE -->
     <div class="table-wrapper">
@@ -689,7 +683,10 @@
       </div>
     }
 
-    <!-- EDITOR -->
+ 
+
+  }
+   <!-- EDITOR -->
     @if (editorOpen && currentUser()) {
       <app-news-editor
         [news]="editingNews"
@@ -700,7 +697,4 @@
         (close)="closeEditor()"
       ></app-news-editor>
     }
-
-  }
-
 </div>

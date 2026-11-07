@@ -2,9 +2,7 @@
 import {
   IsNotEmpty,
   IsString,
-  MaxLength,
-  MinLength,
-  Matches,
+
 } from 'class-validator';
 import { IsUsername } from '../../../auth/validators/is-username.validator.js';
 

@@ -1,4 +1,6 @@
+
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -11,6 +13,7 @@ import { CategoryEntity } from './entities/category.entity/category.entity.js';
 import { CreateCategoryDto } from './dto/create-category.dto/create-category.dto.js';
 import { UpdateCategoryDto } from './dto/update-category.dto/update-category.dto.js';
 import { QueryCategoryDto } from './dto/query-category.dto/query-category.dto.js';
+
 import { NewsEntity } from '../news/entities/news.entity/news.entity.js';
 
 @Injectable()
@@ -20,100 +23,211 @@ export class CategoriesService {
     private readonly categoryRepository: Repository<CategoryEntity>,
   ) {}
 
-  // Lấy danh sách + tìm kiếm + phân trang + đếm bài viết
-async findAll(query: QueryCategoryDto) {
-  const page = Math.max(1, query.page ?? 1);
-  const limit = Math.max(1, query.limit ?? 5);
-  const search = query.search?.trim();
+  // =====================================================
+  // ERROR HELPERS
+  // =====================================================
 
-  const qb = this.categoryRepository
-    .createQueryBuilder('category')
-    .addSelect(
-      (subQuery) =>
-        subQuery
-          .select('COUNT(*)')
-          .from(NewsEntity, 'news')
-          .where('news.category_id = category.category_id'),
-      'news_count',
-    )
-    .orderBy('category.categoryId', 'DESC')
-    .skip((page - 1) * limit)
-    .take(limit);
-
-  if (search) {
-    qb.andWhere('category.name ILIKE :search', {
-      search: `%${search}%`,
+  /**
+   * Lỗi dữ liệu không hợp lệ - HTTP 400.
+   */
+  private throwValidationError(
+    field: string,
+    message: string,
+  ): never {
+    throw new BadRequestException({
+      message: 'Validation failed',
+      errors: [
+        {
+          field,
+          messages: [message],
+        },
+      ],
     });
   }
 
-  const countQb = this.categoryRepository
-    .createQueryBuilder('category');
-
-  if (search) {
-    countQb.where('category.name ILIKE :search', {
-      search: `%${search}%`,
+  /**
+   * Lỗi dữ liệu đã tồn tại hoặc không thể thực hiện - HTTP 409.
+   */
+  private throwConflictError(
+    field: string,
+    message: string,
+  ): never {
+    throw new ConflictException({
+      message: 'Validation failed',
+      errors: [
+        {
+          field,
+          messages: [message],
+        },
+      ],
     });
   }
 
-  const [result, total] = await Promise.all([
-    qb.getRawAndEntities(),
-    countQb.getCount(),
-  ]);
+  /**
+   * Lấy mã lỗi PostgreSQL từ lỗi TypeORM.
+   */
+  private getDatabaseErrorCode(
+    error: unknown,
+  ): string | undefined {
+    if (!error || typeof error !== 'object') {
+      return undefined;
+    }
 
-  const { entities, raw } = result;
+    const err = error as {
+      code?: string;
+      driverError?: {
+        code?: string;
+      };
+    };
 
-  return {
-    items: entities.map((category: CategoryEntity, index: number) => ({
+    return err.code ?? err.driverError?.code;
+  }
+
+  /**
+   * Xử lý lỗi database.
+   */
+  private handleDatabaseError(error: unknown): never {
+    const code = this.getDatabaseErrorCode(error);
+
+    // PostgreSQL: unique_violation
+    if (code === '23505') {
+      this.throwConflictError(
+        'name',
+        'Tên danh mục đã tồn tại',
+      );
+    }
+
+    throw error;
+  }
+
+  // =====================================================
+  // DANH SÁCH + TÌM KIẾM + PHÂN TRANG + ĐẾM BÀI VIẾT
+  // =====================================================
+
+  async findAll(query: QueryCategoryDto) {
+    const page = Math.max(1, query.page ?? 1);
+    const limit = Math.max(1, query.limit ?? 5);
+    const search = query.search?.trim();
+
+    const qb = this.categoryRepository
+      .createQueryBuilder('category')
+      .addSelect(
+        (subQuery) =>
+          subQuery
+            .select('COUNT(*)')
+            .from(NewsEntity, 'news')
+            .where(
+              'news.category_id = category.category_id',
+            ),
+        'news_count',
+      )
+      .orderBy('category.categoryId', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit);
+
+    if (search) {
+      qb.andWhere(
+        'category.name ILIKE :search',
+        {
+          search: `%${search}%`,
+        },
+      );
+    }
+
+    const countQb = this.categoryRepository
+      .createQueryBuilder('category');
+
+    if (search) {
+      countQb.where(
+        'category.name ILIKE :search',
+        {
+          search: `%${search}%`,
+        },
+      );
+    }
+
+    const [result, total] = await Promise.all([
+      qb.getRawAndEntities(),
+      countQb.getCount(),
+    ]);
+
+    const { entities, raw } = result;
+
+    return {
+      items: entities.map(
+        (category: CategoryEntity, index: number) => ({
+          category_id: category.categoryId,
+          name: category.name,
+          description: category.description,
+          news_count: Number(
+            raw[index]?.news_count ?? 0,
+          ),
+        }),
+      ),
+
+      meta: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    };
+  }
+
+  // =====================================================
+  // TOÀN BỘ CATEGORY DÙNG CHO SELECT / OPTIONS
+  // =====================================================
+
+  async findAllOptions() {
+    const categoryOptions = await this.categoryRepository.find({
+      select: {
+        categoryId: true,
+        name: true,
+      },
+      order: {
+        categoryId: 'DESC',
+      },
+    });
+
+    return categoryOptions.map((category) => ({
       category_id: category.categoryId,
       name: category.name,
-      description: category.description,
-      news_count: Number(raw[index]?.news_count ?? 0),
-    })),
-    meta: {
-      page,
-      limit,
-      total,
-      totalPages: Math.ceil(total / limit),
-    },
-  };
-}
+    }));
+  }
 
+  // =====================================================
+  // CHI TIẾT
+  // =====================================================
 
-async findAllOptions() {
-  const categoryOptions = await this.categoryRepository.find({
-    select: {
-      categoryId: true,
-      name: true,
-    },
-    order: {
-      categoryId: 'DESC',
-    },
-  });
-
-  const categories = categoryOptions.map((category) => ({
-    category_id: category.categoryId,
-    name: category.name,
-  }));
-
-  return categories;
-}
-  // Lấy chi tiết
   async findOne(id: string) {
     const category = await this.categoryRepository.findOne({
-      where: { categoryId: id },
+      where: {
+        categoryId: id,
+      },
     });
 
     if (!category) {
-      throw new NotFoundException('Không tìm thấy danh mục');
+      throw new NotFoundException(
+        'Không tìm thấy danh mục',
+      );
     }
 
     return category;
   }
 
-  // Tạo mới
+  // =====================================================
+  // TẠO MỚI
+  // =====================================================
+
   async create(dto: CreateCategoryDto) {
-    
-    const name = dto.name.trim();
+    const name = dto.name?.trim();
+
+    if (!name) {
+      this.throwValidationError(
+        'name',
+        'Tên danh mục không được để trống',
+      );
+    }
 
     await this.ensureNameAvailable(name);
 
@@ -136,14 +250,25 @@ async findAllOptions() {
     }
   }
 
-  // Cập nhật
+  // =====================================================
+  // CẬP NHẬT
+  // =====================================================
+
   async update(id: string, dto: UpdateCategoryDto) {
     const category = await this.findOne(id);
 
     if (dto.name !== undefined) {
       const name = dto.name.trim();
 
+      if (!name) {
+        this.throwValidationError(
+          'name',
+          'Tên danh mục không được để trống',
+        );
+      }
+
       await this.ensureNameAvailable(name, id);
+
       category.name = name;
     }
 
@@ -164,7 +289,10 @@ async findAllOptions() {
     }
   }
 
-  // Xóa
+  // =====================================================
+  // XÓA
+  // =====================================================
+
   async remove(id: string) {
     const category = await this.findOne(id);
 
@@ -176,10 +304,12 @@ async findAllOptions() {
         category_id: id,
       };
     } catch (error) {
-      const err = error as { code?: string };
+      const code = this.getDatabaseErrorCode(error);
 
-      if (err.code === '23503') {
-        throw new ConflictException(
+      // PostgreSQL: foreign_key_violation
+      if (code === '23503') {
+        this.throwConflictError(
+          'category_id',
           'Không thể xóa danh mục đang được bài viết sử dụng',
         );
       }
@@ -188,40 +318,51 @@ async findAllOptions() {
     }
   }
 
+  // =====================================================
+  // KIỂM TRA TÊN ĐÃ TỒN TẠI
+  // =====================================================
+
   private async ensureNameAvailable(
     name: string,
     excludeId?: string,
   ) {
     const qb = this.categoryRepository
       .createQueryBuilder('category')
-      .where('LOWER(category.name) = LOWER(:name)', { name });
+      .where(
+        'LOWER(category.name) = LOWER(:name)',
+        {
+          name,
+        },
+      );
 
     if (excludeId) {
-      qb.andWhere('category.categoryId != :excludeId', {
-        excludeId,
-      });
+      qb.andWhere(
+        'category.categoryId != :excludeId',
+        {
+          excludeId,
+        },
+      );
     }
 
-    if (await qb.getOne()) {
-      throw new ConflictException('Tên danh mục đã tồn tại');
+    const existingCategory = await qb.getOne();
+
+    if (existingCategory) {
+      this.throwConflictError(
+        'name',
+        'Tên danh mục đã tồn tại',
+      );
     }
   }
 
-  private handleDatabaseError(error: unknown): never {
-    const err = error as { code?: string };
+  // =====================================================
+  // DASHBOARD STATS
+  // =====================================================
 
-    if (err.code === '23505') {
-      throw new ConflictException('Tên danh mục đã tồn tại');
-    }
+  async getDashboardStats() {
+    const total = await this.categoryRepository.count();
 
-    throw error;
+    return {
+      total,
+    };
   }
-  
-async getDashboardStats() {
-  const total = await this.categoryRepository.count();
-
-  return {
-    total,
-  };
-}
 }

@@ -1,14 +1,30 @@
+
 import {
   Component,
   inject,
   OnInit,
   DestroyRef,
+  computed,
+  signal,
+  PLATFORM_ID,
 } from '@angular/core';
 
+import {
+  isPlatformBrowser,
+} from '@angular/common';
+
 import { FormsModule } from '@angular/forms';
-import { Store } from '@ngrx/store';
-import { Actions, ofType } from '@ngrx/effects';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import { Store, Action } from '@ngrx/store';
+
+import {
+  Actions,
+  ofType,
+} from '@ngrx/effects';
+
+import {
+  takeUntilDestroyed,
+} from '@angular/core/rxjs-interop';
 
 import type { AppState } from '../../../app.state';
 
@@ -20,6 +36,8 @@ import type {
 
 import {
   loadCategories,
+  loadCategoriesSuccess,
+  loadCategoriesFailure,
   createCategory,
   createCategorySuccess,
   updateCategory,
@@ -31,6 +49,13 @@ import {
 
 import * as CategorySelectors from '../../../store/category/category.selectors';
 
+import {
+  ApiPageError,
+  getApiErrorStatus,
+  isApiForbiddenError,
+  toApiPageError,
+} from '../../../shared/utils/api-error.util';
+
 @Component({
   selector: 'app-category',
   standalone: true,
@@ -40,8 +65,32 @@ import * as CategorySelectors from '../../../store/category/category.selectors';
 })
 export class Category implements OnInit {
   private readonly store = inject(Store<AppState>);
+
   private readonly actions$ = inject(Actions);
+
   private readonly destroyRef = inject(DestroyRef);
+
+  // ==========================================================
+  // PLATFORM
+  // ==========================================================
+
+  private readonly platformId = inject(PLATFORM_ID);
+
+  private readonly isBrowser = isPlatformBrowser(
+    this.platformId,
+  );
+
+  // ==========================================================
+  // BROWSER ONLY DISPATCH
+  // ==========================================================
+
+  private dispatchBrowser(action: Action): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.store.dispatch(action);
+  }
 
   // ==========================================================
   // STORE
@@ -74,6 +123,145 @@ export class Category implements OnInit {
   readonly successMessage = this.store.selectSignal(
     CategorySelectors.selectCategorySuccessMessage,
   );
+
+  // ==========================================================
+  // PAGE LOADING
+  // ==========================================================
+
+  readonly hasLoadedCategories = signal(false);
+
+  readonly pageLoading = computed(
+    () => !this.hasLoadedCategories(),
+  );
+
+  // ==========================================================
+  // ERROR HANDLING
+  // ==========================================================
+
+  private getErrorPayload(
+    error: unknown,
+  ): Record<string, unknown> | null {
+    if (!error || typeof error !== 'object') {
+      return null;
+    }
+
+    const root = error as Record<string, unknown>;
+
+    const nested = root['error'];
+
+    if (nested && typeof nested === 'object') {
+      return nested as Record<string, unknown>;
+    }
+
+    return root;
+  }
+
+  private getFieldErrors(): Record<string, string> {
+    const error = this.error();
+
+    if (!error) {
+      return {};
+    }
+
+    const status = getApiErrorStatus(error);
+
+    if (status !== 400 && status !== 409) {
+      return {};
+    }
+
+    const payload = this.getErrorPayload(error);
+
+    const errors = payload?.['errors'];
+
+    if (!Array.isArray(errors)) {
+      return {};
+    }
+
+    const result: Record<string, string> = {};
+
+    for (const item of errors) {
+      if (!item || typeof item !== 'object') {
+        continue;
+      }
+
+      const fieldError = item as {
+        field?: unknown;
+        messages?: unknown;
+        message?: unknown;
+      };
+
+      if (typeof fieldError.field !== 'string') {
+        continue;
+      }
+
+      const field = fieldError.field;
+
+      if (!['name', 'description'].includes(field)) {
+        continue;
+      }
+
+      let message = '';
+
+      if (Array.isArray(fieldError.messages)) {
+        message = fieldError.messages
+          .filter(
+            (value): value is string =>
+              typeof value === 'string',
+          )
+          .join(', ');
+      } else if (typeof fieldError.message === 'string') {
+        message = fieldError.message;
+      }
+
+      if (message) {
+        result[field] = message;
+      }
+    }
+
+    return result;
+  }
+
+  readonly fieldErrors = computed(
+    () => this.getFieldErrors(),
+  );
+
+  fieldError(field: string): string | null {
+    return this.fieldErrors()[field] ?? null;
+  }
+
+  private hasInlineFieldError(): boolean {
+    return Object.keys(this.fieldErrors()).length > 0;
+  }
+
+  readonly forbiddenError = computed(() =>
+    isApiForbiddenError(this.error()),
+  );
+
+  readonly pageError = computed<ApiPageError | null>(() => {
+    const error = this.error();
+
+    if (!error) {
+      return null;
+    }
+
+    // 403 sử dụng modal riêng
+    if (isApiForbiddenError(error)) {
+      return null;
+    }
+
+    // Lỗi validation hiển thị ngay tại input
+    if (this.hasInlineFieldError()) {
+      return null;
+    }
+
+    return toApiPageError(error);
+  });
+
+  clearError(): void {
+    this.dispatchBrowser(
+      clearCategoryMessages(),
+    );
+  }
 
   // ==========================================================
   // SEARCH
@@ -116,19 +304,59 @@ export class Category implements OnInit {
   // ==========================================================
 
   ngOnInit(): void {
+    // SSR không dispatch hoặc đăng ký theo dõi actions
+    if (!this.isBrowser) {
+      return;
+    }
+
+    // Tải danh sách lần đầu trên Browser
     this.loadPage();
 
-    // Chỉ tải lại danh sách sau khi CRUD thành công.
+    // --------------------------------------------------------
+    // THEO DÕI LẦN TẢI DANH SÁCH ĐẦU TIÊN
+    // --------------------------------------------------------
+
+    this.actions$
+      .pipe(
+        ofType(
+          loadCategoriesSuccess,
+          loadCategoriesFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.hasLoadedCategories.set(true);
+      });
+
+    // --------------------------------------------------------
+    // THÊM VÀ SỬA THÀNH CÔNG
+    // --------------------------------------------------------
+
     this.actions$
       .pipe(
         ofType(
           createCategorySuccess,
           updateCategorySuccess,
-          deleteCategorySuccess,
         ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => {
+        this.closeModal();
+        this.reloadCurrentPage();
+      });
+
+    // --------------------------------------------------------
+    // XÓA THÀNH CÔNG
+    // --------------------------------------------------------
+
+    this.actions$
+      .pipe(
+        ofType(deleteCategorySuccess),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.adjustPageAfterDelete();
+        this.closeDelete();
         this.reloadCurrentPage();
       });
   }
@@ -146,6 +374,7 @@ export class Category implements OnInit {
   }
 
   get paged(): CategoryModel[] {
+    // API đã phân trang.
     return this.items;
   }
 
@@ -193,22 +422,37 @@ export class Category implements OnInit {
 
     if (current <= 3) {
       return [
-        1, 2, 3, 4, 'dots',
-        total - 1, total,
+        1,
+        2,
+        3,
+        4,
+        'dots',
+        total - 1,
+        total,
       ];
     }
 
     if (current >= total - 2) {
       return [
-        1, 2, 'dots',
-        total - 3, total - 2, total - 1, total,
+        1,
+        2,
+        'dots',
+        total - 3,
+        total - 2,
+        total - 1,
+        total,
       ];
     }
 
     return [
-      1, 2, 'dots',
-      current - 1, current, 'dots',
-      total - 1, total,
+      1,
+      2,
+      'dots',
+      current - 1,
+      current,
+      'dots',
+      total - 1,
+      total,
     ];
   }
 
@@ -229,8 +473,12 @@ export class Category implements OnInit {
   // LOAD CATEGORIES
   // ==========================================================
 
-  private loadPage(): void {
-    this.store.dispatch(
+  loadPage(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.dispatchBrowser(
       loadCategories({
         query: {
           page: this.page,
@@ -248,22 +496,29 @@ export class Category implements OnInit {
   // ==========================================================
 
   private reloadCurrentPage(): void {
-    // Nếu xóa hết bản ghi ở trang cuối,
-    // chuyển về trang cuối còn hợp lệ.
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.loadPage();
+  }
+
+  private adjustPageAfterDelete(): void {
+    const remainingTotal = Math.max(
+      0,
+      this.total - 1,
+    );
+
     const lastValidPage = Math.max(
       1,
       Math.ceil(
-        Math.max(0, this.total - (
-          this.deleteItem ? 1 : 0
-        )) / this.PER_PAGE,
+        remainingTotal / this.PER_PAGE,
       ),
     );
 
     if (this.page > lastValidPage) {
       this.page = lastValidPage;
     }
-
-    this.loadPage();
   }
 
   // ==========================================================
@@ -271,14 +526,46 @@ export class Category implements OnInit {
   // ==========================================================
 
   onSearchChange(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
     this.page = 1;
     this.loadPage();
   }
 
   clearSearch(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
     this.search = '';
     this.page = 1;
     this.loadPage();
+  }
+
+  // ==========================================================
+  // FORM INPUT CHANGE
+  // ==========================================================
+
+  onNameChange(value: string): void {
+    this.form.name = value;
+
+    if (this.isBrowser && this.error()) {
+      this.dispatchBrowser(
+        clearCategoryMessages(),
+      );
+    }
+  }
+
+  onDescriptionChange(value: string): void {
+    this.form.description = value;
+
+    if (this.isBrowser && this.error()) {
+      this.dispatchBrowser(
+        clearCategoryMessages(),
+      );
+    }
   }
 
   // ==========================================================
@@ -286,7 +573,13 @@ export class Category implements OnInit {
   // ==========================================================
 
   openAdd(): void {
-    this.store.dispatch(clearCategoryMessages());
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.dispatchBrowser(
+      clearCategoryMessages(),
+    );
 
     this.form = {
       name: '',
@@ -302,7 +595,13 @@ export class Category implements OnInit {
   // ==========================================================
 
   openEdit(item: CategoryModel): void {
-    this.store.dispatch(clearCategoryMessages());
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.dispatchBrowser(
+      clearCategoryMessages(),
+    );
 
     this.editItem = item;
 
@@ -319,19 +618,26 @@ export class Category implements OnInit {
   // ==========================================================
 
   save(): void {
-    if (this.submitting()) {
+    if (
+      !this.isBrowser ||
+      this.submitting()
+    ) {
       return;
     }
 
     const name = this.form.name.trim();
 
     if (!name) {
-      alert('Vui lòng nhập tên danh mục.');
       return;
     }
 
     const description =
       this.form.description.trim() || null;
+
+    // Xóa lỗi cũ trước khi gửi request mới.
+    this.dispatchBrowser(
+      clearCategoryMessages(),
+    );
 
     if (this.modal === 'add') {
       const dto: CreateCategoryDto = {
@@ -339,9 +645,12 @@ export class Category implements OnInit {
         description,
       };
 
-      this.store.dispatch(createCategory({ dto }));
-      this.page=1;
-      this.closeModal();
+      this.page = 1;
+
+      this.dispatchBrowser(
+        createCategory({ dto }),
+      );
+
       return;
     }
 
@@ -351,14 +660,12 @@ export class Category implements OnInit {
         description,
       };
 
-      this.store.dispatch(
+      this.dispatchBrowser(
         updateCategory({
           id: this.editItem.category_id,
           dto,
         }),
       );
-
-      this.closeModal();
     }
   }
 
@@ -367,6 +674,13 @@ export class Category implements OnInit {
   // ==========================================================
 
   closeModal(): void {
+    if (
+      !this.isBrowser ||
+      this.submitting()
+    ) {
+      return;
+    }
+
     this.modal = 'closed';
     this.editItem = null;
 
@@ -374,12 +688,21 @@ export class Category implements OnInit {
       name: '',
       description: '',
     };
+
+    this.dispatchBrowser(
+      clearCategoryMessages(),
+    );
   }
 
   closeOnOverlay(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
-      this.closeModal();
+    if (
+      !this.isBrowser ||
+      event.target !== event.currentTarget
+    ) {
+      return;
     }
+
+    this.closeModal();
   }
 
   // ==========================================================
@@ -387,23 +710,59 @@ export class Category implements OnInit {
   // ==========================================================
 
   openDelete(item: CategoryModel): void {
-    this.store.dispatch(clearCategoryMessages());
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.dispatchBrowser(
+      clearCategoryMessages(),
+    );
+
     this.deleteItem = item;
   }
 
   cancelDelete(): void {
-    this.deleteItem = null;
-  }
-
-  confirmDelete(): void {
-    if (!this.deleteItem || this.deleting()) {
+    if (
+      !this.isBrowser ||
+      this.deleting()
+    ) {
       return;
     }
 
-    const id = this.deleteItem.category_id;
-
-    this.store.dispatch(deleteCategory({ id }));
-    this.page=1;
     this.deleteItem = null;
+
+    this.dispatchBrowser(
+      clearCategoryMessages(),
+    );
+  }
+
+  closeDelete(): void {
+    this.cancelDelete();
+  }
+
+  confirmDelete(): void {
+    if (
+      !this.isBrowser ||
+      !this.deleteItem ||
+      this.deleting()
+    ) {
+      return;
+    }
+
+    this.dispatchBrowser(
+      deleteCategory({
+        id: this.deleteItem.category_id,
+      }),
+    );
+  }
+
+  // ==========================================================
+  // FORBIDDEN MODAL
+  // ==========================================================
+
+  closeForbiddenError(): void {
+    this.dispatchBrowser(
+      clearCategoryMessages(),
+    );
   }
 }

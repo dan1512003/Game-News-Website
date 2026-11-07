@@ -10,6 +10,7 @@ import {
 
 import {
   catchError,
+  delay,
   exhaustMap,
   map,
   mergeMap,
@@ -110,30 +111,33 @@ export class UserEffects {
   );
 
   // Danh sách + tìm kiếm + lọc + phân trang
-  loadUsers$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(UserActions.loadUsers),
+// Danh sách + tìm kiếm + lọc + phân trang
+loadUsers$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(UserActions.loadUsers),
 
-      switchMap(({ query }) =>
-        this.userService.getAll(query).pipe(
-          map((response) =>
-            UserActions.loadUsersSuccess({
-              response,
+    switchMap(({ query }) =>
+      this.userService.getAll(query).pipe(
+        // Delay kết quả API 5 giây để test loading
+        delay(5000),
+
+        map((response) =>
+          UserActions.loadUsersSuccess({
+            response,
+          }),
+        ),
+
+        catchError((error: unknown) =>
+          of(
+            UserActions.loadUsersFailure({
+              error: toApiError(error),
             }),
-          ),
-
-          catchError((error: unknown) =>
-            of(
-              UserActions.loadUsersFailure({
-                error: toApiError(error),
-              }),
-            ),
           ),
         ),
       ),
     ),
-  );
-
+  ),
+);
   // Chi tiết
   loadUserById$ = createEffect(() =>
     this.actions$.pipe(

@@ -28,11 +28,6 @@ import {
   ChangePasswordRequest,
   ChangePasswordResponse,
 
-  SendEmailResetOtpRequest,
-  SendEmailResetOtpResponse,
-
-  ResetEmailRequest,
-  ResetEmailResponse,
 
   RequestPasswordResetRequest,
   RequestPasswordResetResponse,
@@ -213,43 +208,6 @@ export class AuthService {
     );
   }
 
-
-  // ========================================
-  // SEND OTP TO NEW EMAIL
-  // POST /auth/email-reset/send-otp
-  // ========================================
-
-  sendEmailResetOtp(
-    data: SendEmailResetOtpRequest,
-  ): Observable<SendEmailResetOtpResponse> {
-
-    return this.http.post<SendEmailResetOtpResponse>(
-      `${this.API_URL}/email-reset/send-otp`,
-      data,
-      {
-        withCredentials: true,
-      },
-    );
-  }
-
-
-  // ========================================
-  // VERIFY OTP AND CHANGE EMAIL
-  // POST /auth/email-reset/verify
-  // ========================================
-
-  resetEmail(
-    data: ResetEmailRequest,
-  ): Observable<ResetEmailResponse> {
-
-    return this.http.post<ResetEmailResponse>(
-      `${this.API_URL}/email-reset/verify`,
-      data,
-      {
-        withCredentials: true,
-      },
-    );
-  }
 
 
   // ========================================

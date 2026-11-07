@@ -805,6 +805,17 @@ input[type="file"]:disabled::file-selector-button {
     background: #9d9892;
 
 }
+/* Thumbnail có lỗi validation */
+input[type="file"].input-error {
+  border: 1px solid #ff4d4f !important;
+  box-shadow: 0 0 0 2px rgba(255, 77, 79, 0.15);
+}
+
+/* Khi focus vẫn giữ màu đỏ */
+input[type="file"].input-error:focus {
+  border-color: #ff4d4f !important;
+  box-shadow: 0 0 0 2px rgba(255, 77, 79, 0.2);
+}
 
 /* CATEGORY / TAG */
 
@@ -936,7 +947,7 @@ input[type="file"]:disabled::file-selector-button {
 
 
 .content-block {
-
+ 
   display: flex;
 
   background: var(--bg-2);
@@ -968,12 +979,11 @@ input[type="file"]:disabled::file-selector-button {
 .block-input {
 
   display: flex;
-
+flex-direction: column;
   flex: 1;
-
   padding: 8px 12px;
 
-  align-items: center;
+  align-items: flex-start;
 
 }
 
@@ -2368,4 +2378,461 @@ input[type="file"]:disabled::file-selector-button {
   color: #fff;
   background: #ff6f1a;
   border-color: #ff6f1a;
+}
+
+/* =====================================================
+   ERROR MODAL - 403 / 400
+===================================================== */
+
+.error-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 20px;
+
+  background: rgba(0, 0, 0, 0.88);
+  backdrop-filter: blur(4px);
+}
+
+.error-modal {
+  width: 100%;
+  max-width: 460px;
+
+  background: #0d0d0d;
+  border: 1px solid #292929;
+  border-top: 3px solid var(--orange);
+
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.7);
+
+  animation: errorModalAppear 0.2s ease;
+}
+
+.error-modal-body {
+  padding: 32px 28px;
+  text-align: center;
+}
+
+.error-modal-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 48px;
+  height: 48px;
+
+  margin: 0 auto 18px;
+
+  color: #fff;
+  background: rgba(255, 92, 0, 0.15);
+
+  border: 1px solid rgba(255, 92, 0, 0.4);
+  border-radius: 50%;
+
+  font-size: 26px;
+  font-weight: 900;
+}
+
+.error-modal-body h2 {
+  margin: 0 0 12px;
+
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.error-modal-message {
+  margin: 0;
+
+  color: #99918a;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+@keyframes errorModalAppear {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* =====================================================
+   API ERROR PAGE
+===================================================== */
+
+.news-page-state {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  padding: 24px;
+
+  background: var(--bg);
+  text-align: center;
+}
+
+.news-error-code {
+  margin-bottom: 12px;
+
+  color: var(--orange);
+  font-size: clamp(48px, 10vw, 90px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -4px;
+}
+
+.news-error-state h2 {
+  margin: 0 0 12px;
+
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.news-error-message {
+  max-width: 520px;
+  margin: 0 0 22px;
+
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.news-error-state > button {
+  padding: 10px 22px;
+
+  color: #fff;
+  background: var(--orange);
+  border: 0;
+
+  font-size: 12px;
+  font-weight: 700;
+
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.news-error-state > button:hover {
+  background: #e05200;
+}
+
+/* =====================================================
+   GENERAL ERROR
+===================================================== */
+
+.editor-general-error {
+  margin: 12px 24px 0;
+  padding: 12px 15px;
+
+  color: #ff8a8a;
+  background: rgba(239, 68, 68, 0.08);
+
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-left: 3px solid #ef4444;
+
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+/* =====================================================
+   FIELD VALIDATION ERROR
+===================================================== */
+
+.field-error {
+  display: block;
+  margin-top: 7px;
+
+  color: #ff6464;
+  font-size: 11px;
+  line-height: 1.5;
+
+  overflow-wrap: anywhere;
+}
+
+.field:has(.field-error) input:not([type="file"]),
+.field:has(.field-error) textarea,
+.field:has(.field-error) select {
+  border-color: rgba(255, 69, 69, 0.65);
+}
+
+.field:has(.field-error) input:focus,
+.field:has(.field-error) textarea:focus,
+.field:has(.field-error) select:focus {
+  border-color: #ff4545;
+  box-shadow: 0 0 0 2px rgba(255, 69, 69, 0.08);
+}
+
+/* =====================================================
+   THUMBNAIL
+===================================================== */
+
+.thumbnail-field {
+  min-width: 0;
+}
+
+.upload-hint {
+  display: block;
+  margin-top: 7px;
+
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.thumbnail-preview {
+  margin-top: 12px;
+  padding: 10px;
+
+  background: var(--bg-2);
+  border: 1px solid var(--border-2);
+}
+
+.thumbnail-preview .thumbnail {
+  display: block;
+
+  width: 100%;
+  max-height: 240px;
+
+  margin: 0;
+
+  object-fit: contain;
+  background: #050505;
+}
+
+.thumbnail-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 10px;
+  margin-top: 10px;
+
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.remove-thumbnail {
+  flex-shrink: 0;
+  height: auto;
+  padding: 7px 12px;
+
+  font-size: 11px;
+  cursor: pointer;
+}
+
+/* =====================================================
+   CONTENT BLOCK VALIDATION
+===================================================== */
+
+.content-block {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.block-input {
+  min-width: 0;
+}
+
+.content-block > .field-error {
+  flex: 0 0 100%;
+  padding: 0 12px 10px 60px;
+}
+
+.content-block:has(> .field-error) {
+  border-color: rgba(255, 69, 69, 0.45);
+}
+
+.rich-text-editor {
+  min-width: 0;
+  width: 100%;
+}
+
+.rich-text-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* =====================================================
+   REVIEW
+===================================================== */
+
+.review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.review-form label {
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.review-form input[type="range"] {
+  padding: 0;
+  accent-color: var(--orange);
+  cursor: pointer;
+}
+
+.review-form textarea {
+  min-height: 75px;
+  line-height: 1.6;
+}
+
+/* =====================================================
+   BUTTON DISABLED
+===================================================== */
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.header-actions button:disabled:hover {
+  background: var(--orange);
+}
+
+/* =====================================================
+   RESPONSIVE
+===================================================== */
+
+@media (max-width: 850px) {
+  .news-editor {
+    overflow: hidden;
+  }
+
+  .editor-header {
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .tabs-wrapper {
+    order: 3;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .header-actions {
+    margin-left: auto;
+  }
+
+  .editor-body {
+    min-height: 0;
+  }
+
+  .editor-panel,
+  .preview-panel {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .editor-panel.hidden {
+    display: none !important;
+  }
+
+  .preview-panel {
+    display: none;
+  }
+
+  .editor-panel:not(.hidden) {
+    display: block;
+  }
+
+  .tab-content {
+    max-width: none;
+    padding: 18px;
+  }
+
+  .preview-content {
+    height: calc(100% - 40px);
+  }
+}
+
+@media (max-width: 520px) {
+  .news-editor {
+    font-size: 13px;
+  }
+
+  .editor-header {
+    padding: 8px;
+  }
+
+  .back-button {
+    font-size: 11px;
+  }
+
+  .header-actions {
+    gap: 5px;
+  }
+
+  .header-actions > button {
+    height: 32px;
+    padding: 7px 9px;
+    font-size: 10px;
+  }
+
+  .tabs button {
+    padding: 8px;
+    font-size: 10px;
+  }
+
+  .tab-content {
+    padding: 14px;
+  }
+
+  .content-block {
+    position: relative;
+  }
+
+  .block-type {
+    width: 38px;
+    padding: 12px 9px;
+  }
+
+  .block-input {
+    padding: 8px;
+  }
+
+  .block-controls {
+    padding: 4px;
+  }
+
+  .block-controls button {
+    width: 22px;
+    height: 22px;
+  }
+
+  .content-block > .field-error {
+    padding-left: 46px;
+  }
+
+  .error-modal-body {
+    padding: 26px 20px;
+  }
+
+  .error-modal-body h2 {
+    font-size: 17px;
+  }
+
+  .preview {
+    padding: 20px 15px 40px;
+  }
 }

@@ -1,4 +1,6 @@
+
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -19,10 +21,90 @@ export class TagsService {
     private readonly tagRepository: Repository<TagEntity>,
   ) {}
 
-  // Danh sách + tìm kiếm + phân trang
+  // =====================================================
+  // ERROR HELPERS
+  // =====================================================
+
+  /**
+   * Lỗi dữ liệu không hợp lệ - HTTP 400.
+   */
+  private throwValidationError(
+    field: string,
+    message: string,
+  ): never {
+    throw new BadRequestException({
+      message: 'Validation failed',
+      errors: [
+        {
+          field,
+          messages: [message],
+        },
+      ],
+    });
+  }
+
+  /**
+   * Lỗi dữ liệu đã tồn tại hoặc không thể thực hiện - HTTP 409.
+   */
+  private throwConflictError(
+    field: string,
+    message: string,
+  ): never {
+    throw new ConflictException({
+      message: 'Validation failed',
+      errors: [
+        {
+          field,
+          messages: [message],
+        },
+      ],
+    });
+  }
+
+  /**
+   * Lấy mã lỗi PostgreSQL từ lỗi TypeORM.
+   */
+  private getDatabaseErrorCode(
+    error: unknown,
+  ): string | undefined {
+    if (!error || typeof error !== 'object') {
+      return undefined;
+    }
+
+    const err = error as {
+      code?: string;
+      driverError?: {
+        code?: string;
+      };
+    };
+
+    return err.code ?? err.driverError?.code;
+  }
+
+  /**
+   * Xử lý lỗi database.
+   */
+  private handleDatabaseError(error: unknown): never {
+    const code = this.getDatabaseErrorCode(error);
+
+    // PostgreSQL: unique_violation
+    if (code === '23505') {
+      this.throwConflictError(
+        'name',
+        'Tên thẻ đã tồn tại',
+      );
+    }
+
+    throw error;
+  }
+
+  // =====================================================
+  // DANH SÁCH + TÌM KIẾM + PHÂN TRANG
+  // =====================================================
+
   async findAll(query: QueryTagDto) {
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 10;
+    const page = Math.max(1, query.page ?? 1);
+    const limit = Math.max(1, query.limit ?? 10);
     const search = query.search?.trim();
 
     const qb = this.tagRepository
@@ -37,7 +119,9 @@ export class TagsService {
           tag.name ILIKE :search
           OR COALESCE(tag.description, '') ILIKE :search
         )`,
-        { search: `%${search}%` },
+        {
+          search: `%${search}%`,
+        },
       );
     }
 
@@ -49,6 +133,7 @@ export class TagsService {
         name: tag.name,
         description: tag.description,
       })),
+
       meta: {
         page,
         limit,
@@ -57,41 +142,61 @@ export class TagsService {
       },
     };
   }
-// Toàn bộ tag dùng cho select / options
-async findAllOptions() {
-  const tagOptions = await this.tagRepository.find({
-    select: {
-      tagId: true,
-      name: true,
-    },
-    order: {
-      tagId: 'DESC',
-    },
-  });
 
-  const tags = tagOptions.map((tag) => ({
-    tag_id: tag.tagId,
-    name: tag.name,
-  }));
+  // =====================================================
+  // TOÀN BỘ TAG DÙNG CHO SELECT / OPTIONS
+  // =====================================================
 
-  return tags;
-}
-  // Chi tiết
+  async findAllOptions() {
+    const tagOptions = await this.tagRepository.find({
+      select: {
+        tagId: true,
+        name: true,
+      },
+      order: {
+        tagId: 'DESC',
+      },
+    });
+
+    return tagOptions.map((tag) => ({
+      tag_id: tag.tagId,
+      name: tag.name,
+    }));
+  }
+
+  // =====================================================
+  // CHI TIẾT
+  // =====================================================
+
   async findOne(id: string) {
     const tag = await this.tagRepository.findOne({
-      where: { tagId: id },
+      where: {
+        tagId: id,
+      },
     });
 
     if (!tag) {
-      throw new NotFoundException('Không tìm thấy thẻ bài viết');
+      throw new NotFoundException(
+        'Không tìm thấy thẻ bài viết',
+      );
     }
 
     return tag;
   }
 
-  // Tạo
+  // =====================================================
+  // TẠO
+  // =====================================================
+
   async create(dto: CreateTagDto) {
-    const name = dto.name.trim();
+    const name = dto.name?.trim();
+
+    if (!name) {
+      this.throwValidationError(
+        'name',
+        'Tên thẻ không được để trống',
+      );
+    }
 
     await this.ensureNameAvailable(name);
 
@@ -113,14 +218,25 @@ async findAllOptions() {
     }
   }
 
-  // Sửa
+  // =====================================================
+  // CẬP NHẬT
+  // =====================================================
+
   async update(id: string, dto: UpdateTagDto) {
     const tag = await this.findOne(id);
 
     if (dto.name !== undefined) {
       const name = dto.name.trim();
 
+      if (!name) {
+        this.throwValidationError(
+          'name',
+          'Tên thẻ không được để trống',
+        );
+      }
+
       await this.ensureNameAvailable(name, id);
+
       tag.name = name;
     }
 
@@ -141,7 +257,10 @@ async findAllOptions() {
     }
   }
 
-  // Xóa
+  // =====================================================
+  // XÓA
+  // =====================================================
+
   async remove(id: string) {
     const tag = await this.findOne(id);
 
@@ -153,10 +272,12 @@ async findAllOptions() {
         tag_id: id,
       };
     } catch (error) {
-      const err = error as { code?: string };
+      const code = this.getDatabaseErrorCode(error);
 
-      if (err.code === '23503') {
-        throw new ConflictException(
+      // PostgreSQL: foreign_key_violation
+      if (code === '23503') {
+        this.throwConflictError(
+          'tag_id',
           'Không thể xóa thẻ đang được bài viết sử dụng',
         );
       }
@@ -165,38 +286,51 @@ async findAllOptions() {
     }
   }
 
+  // =====================================================
+  // KIỂM TRA TÊN ĐÃ TỒN TẠI
+  // =====================================================
+
   private async ensureNameAvailable(
     name: string,
     excludeId?: string,
   ) {
     const qb = this.tagRepository
       .createQueryBuilder('tag')
-      .where('LOWER(tag.name) = LOWER(:name)', { name });
+      .where(
+        'LOWER(tag.name) = LOWER(:name)',
+        {
+          name,
+        },
+      );
 
     if (excludeId) {
-      qb.andWhere('tag.tagId != :excludeId', { excludeId });
+      qb.andWhere(
+        'tag.tagId != :excludeId',
+        {
+          excludeId,
+        },
+      );
     }
 
-    if (await qb.getOne()) {
-      throw new ConflictException('Tên thẻ đã tồn tại');
+    const existingTag = await qb.getOne();
+
+    if (existingTag) {
+      this.throwConflictError(
+        'name',
+        'Tên thẻ đã tồn tại',
+      );
     }
   }
 
-  private handleDatabaseError(error: unknown): never {
-    const err = error as { code?: string };
+  // =====================================================
+  // DASHBOARD STATS
+  // =====================================================
 
-    if (err.code === '23505') {
-      throw new ConflictException('Tên thẻ đã tồn tại');
-    }
+  async getDashboardStats() {
+    const total = await this.tagRepository.count();
 
-    throw error;
+    return {
+      total,
+    };
   }
-  
-async getDashboardStats() {
-  const total = await this.tagRepository.count();
-
-  return {
-    total,
-  };
-}
 }

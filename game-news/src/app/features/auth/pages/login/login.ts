@@ -1,3 +1,4 @@
+
 import {
   CommonModule,
 } from '@angular/common';
@@ -35,49 +36,62 @@ import {
   LoginRequest,
 } from '../../../../shared/models/auth/auth.model';
 
+import {
+  ApiPageError,
+  getApiErrorStatus,
+  getApiErrorStatusName,
+  getApiErrorMessage,
+  isApiNetworkError,
+  toApiPageError,
+} from '../../../../shared/utils/api-error.util';
 
-// =====================================================
-// LOGIN ERRORS
-// =====================================================
+
+type LoginField =
+  | 'email'
+  | 'password'
+  | 'remember'
+  | 'login';
+
 
 interface LoginErrors {
-
   email?: string;
-
   password?: string;
-
+  remember?: string;
   login?: string;
 }
 
 
-// =====================================================
-// COMPONENT
-// =====================================================
-
 @Component({
-
   selector: 'app-login',
-
   standalone: true,
-
   imports: [
     CommonModule,
     FormsModule,
     RouterLink,
   ],
-
   templateUrl: './login.html',
-
   styleUrl: './login.css',
 })
 export class Login {
 
+  private readonly store = inject<Store<AppState>>(Store);
+
+
   // =====================================================
-  // STORE
+  // NGRX SELECT SIGNALS
   // =====================================================
 
-  private readonly store =
-    inject(Store<AppState>);
+  readonly loadingSignal = this.store.selectSignal(
+    AuthSelectors.selectLoading,
+  );
+
+ readonly loginErrorSignal = this.store.selectSignal(
+  AuthSelectors.selectLoginError,
+);
+
+  readonly loginSuccessSignal = this.store.selectSignal(
+    AuthSelectors.selectLoginSuccess,
+  );
 
 
   // =====================================================
@@ -90,43 +104,16 @@ export class Login {
 
   remember = false;
 
-
-  // =====================================================
-  // UI
-  // =====================================================
-
   showPw = false;
+
+
+  // =====================================================
+  // API ERROR STATE
+  // =====================================================
 
   errors: LoginErrors = {};
 
-
-  // =====================================================
-  // NGRX SIGNALS
-  // =====================================================
-
-  readonly loadingSignal =
-    this.store.selectSignal(
-      AuthSelectors.selectLoading,
-    );
-
-
-  private readonly authErrorSignal =
-    this.store.selectSignal(
-      AuthSelectors.selectAuthError,
-    );
-
-
-  private readonly loginSuccessSignal =
-    this.store.selectSignal(
-      AuthSelectors.selectLoginSuccess,
-    );
-
-    private readonly accessTokenSignal =
-  this.store.selectSignal(
-    AuthSelectors.selectAccessToken,
-  );
-
-
+  pageError: ApiPageError | null = null;
 
 
   // =====================================================
@@ -135,52 +122,334 @@ export class Login {
 
   constructor() {
 
-    // ===================================================
-    // BACKEND ERROR
-    // ===================================================
+    // Lắng nghe lỗi từ AuthState.
+
+ effect(() => {
+
+  const error = this.loginErrorSignal();
+
+  if (error) {
+    this.handleApiError(error);
+  }
+
+});
+
+
+    // Xóa lỗi khi đăng nhập thành công.
 
     effect(() => {
 
-      const error =
-        this.authErrorSignal();
+      const success = this.loginSuccessSignal();
 
-
-      if (!error) {
-        return;
+      if (success) {
+        this.clearLocalErrors();
       }
-
-
-      this.handleServerError(error);
-
     });
+  }
+
+
+  // =====================================================
+  // CREATE PAGE ERROR
+  // =====================================================
+
+  private createPageError(
+    error: ApiErrorResponse,
+    message?: string,
+  ): ApiPageError {
+
+    const pageError = toApiPageError(error);
+
+    const status = getApiErrorStatus(error);
+
+    return {
+      ...pageError,
+
+      status: status ?? pageError.status,
+
+      name: getApiErrorStatusName(
+        error,
+        status ?? undefined,
+      ),
+
+      message:
+        message ||
+        getApiErrorMessage(error) ||
+        pageError.message,
+    };
+  }
+
+
+  // =====================================================
+  // CLEAR ERRORS
+  // =====================================================
+
+  private clearLocalErrors(): void {
+
+    this.pageError = null;
+
+    this.errors = {};
+  }
+
+
+  clearApiErrors(): void {
+
+    this.clearLocalErrors();
+
+    this.store.dispatch(
+      AuthActions.clearAuthError(),
+    );
+  }
+
+
+  clearFieldError(
+    field: LoginField,
+  ): void {
+
+    if (!this.errors[field]) {
+      return;
+    }
+
+    const updated = {
+      ...this.errors,
+    };
+
+    delete updated[field];
+
+    this.errors = updated;
+  }
+
+
+  // =====================================================
+  // HANDLE API ERROR
+  // =====================================================
+
+  private handleApiError(
+    error: ApiErrorResponse,
+  ): void {
+
+    console.group(
+      '%c[LOGIN - BACKEND ERROR]',
+      'color: #ff5c00; font-weight: bold;',
+    );
+
+    console.log('Raw error:', error);
+
+    console.log(
+      'Status code:',
+      getApiErrorStatus(error),
+    );
+
+    console.log(
+      'Status name:',
+      getApiErrorStatusName(error),
+    );
+
+    console.log(
+      'Message:',
+      getApiErrorMessage(error),
+    );
+
+    console.log(
+      'Validation errors:',
+      error.errors ?? [],
+    );
+
+    console.log('Path:', error.path);
+
+    console.log('Timestamp:', error.timestamp);
+
+    console.groupEnd();
+
+
+    this.clearLocalErrors();
+
+    const status = getApiErrorStatus(error);
 
 
     // ===================================================
-    // LOGIN SUCCESS
+    // HTTP 400
     // ===================================================
 
-    effect(() => {
+    if (status === 400) {
 
-      const success =
-        this.loginSuccessSignal();
+      const backendErrors = error.errors ?? [];
+
+      const mappedErrors: Record<string, string[]> = {};
+
+      const unsupportedFields: string[] = [];
 
 
-      if (!success) {
-        return;
+      const supportedFields = new Set([
+        'email',
+        'password',
+        'remember',
+        'login',
+      ]);
+
+
+      for (const item of backendErrors) {
+
+        const field = String(
+          item.field ?? '',
+        ).trim();
+
+
+        const messages = Array.isArray(item.messages)
+          ? item.messages
+              .map((message) => String(message).trim())
+              .filter(Boolean)
+          : [];
+
+
+        // Field không được hỗ trợ.
+
+        if (
+          !field ||
+          !supportedFields.has(field)
+        ) {
+
+          unsupportedFields.push(
+            field || '(field không xác định)',
+          );
+
+          continue;
+        }
+
+
+        // Field hợp lệ nhưng không có message.
+
+        if (messages.length === 0) {
+
+          unsupportedFields.push(field);
+
+          continue;
+        }
+
+
+        mappedErrors[field] = [
+          ...(mappedErrors[field] ?? []),
+          ...messages,
+        ];
       }
 
 
-      this.errors = {};
+      // =================================================
+      // MAP FIELD ERRORS
+      // =================================================
 
-      /*
-       * Không navigate ở đây.
-       *
-       * AuthEffects.loginSuccess$
-       * sẽ xử lý navigate về "/".
-       */
+      this.errors = {
 
-    });
+        email: mappedErrors['email']?.[0],
 
+        password: mappedErrors['password']?.[0],
+
+        remember: mappedErrors['remember']?.[0],
+
+        // Lỗi đăng nhập do login service trả về.
+        login: mappedErrors['login']?.[0],
+
+      };
+
+
+      // =================================================
+      // CHECK FIELD ERRORS
+      // =================================================
+
+      const hasSupportedFieldError =
+        Object.values(this.errors).some(
+          (message) => !!message,
+        );
+
+
+      // =================================================
+      // PAGE ERROR
+      // =================================================
+
+      if (
+        unsupportedFields.length > 0 ||
+        !hasSupportedFieldError
+      ) {
+
+        this.pageError = this.createPageError(error);
+      }
+
+      return;
+    }
+
+
+    // ===================================================
+    // NETWORK ERROR
+    // ===================================================
+
+    if (isApiNetworkError(error)) {
+
+      this.pageError = this.createPageError(error);
+
+      return;
+    }
+
+
+    // ===================================================
+    // OTHER HTTP ERRORS
+    // ===================================================
+
+    this.pageError = this.createPageError(error);
+  }
+
+
+  // =====================================================
+  // UPDATE EMAIL
+  // =====================================================
+
+  updateEmail(value: string): void {
+
+    this.email = value;
+
+    this.clearFieldError('email');
+
+    this.clearFieldError('login');
+
+    this.pageError = null;
+  }
+
+
+  // =====================================================
+  // UPDATE PASSWORD
+  // =====================================================
+
+  updatePassword(value: string): void {
+
+    this.password = value;
+
+    this.clearFieldError('password');
+
+    this.clearFieldError('login');
+
+    this.pageError = null;
+  }
+
+
+  // =====================================================
+  // UPDATE REMEMBER
+  // =====================================================
+
+  updateRemember(value: boolean): void {
+
+    this.remember = value;
+
+    this.clearFieldError('remember');
+
+    this.pageError = null;
+  }
+
+
+  // =====================================================
+  // TOGGLE PASSWORD
+  // =====================================================
+
+  togglePassword(): void {
+
+    this.showPw = !this.showPw;
   }
 
 
@@ -190,411 +459,27 @@ export class Login {
 
   handleSubmit(): void {
 
-    // ===================================================
-    // PREVENT MULTIPLE SUBMIT
-    // ===================================================
-
-    if (this.loadingSignal()) {
-      return;
-    }
+    this.clearApiErrors();
 
 
-    // ===================================================
-    // CLEAR LOCAL ERROR
-    // ===================================================
+    // Không validation frontend.
+    // Backend LoginDto và login service xử lý lỗi.
 
-    this.errors = {};
+    const data: LoginRequest = {
 
+      email: this.email.trim(),
 
-    // ===================================================
-    // GET FORM DATA
-    // ===================================================
+      password: this.password,
 
-    const email =
-      this.email.trim();
-
-
-    const password =
-      this.password;
-
-
-    // ===================================================
-    // BASIC FRONTEND VALIDATION
-    // ===================================================
-
-    /*
-     * Chỉ kiểm tra dữ liệu bắt buộc.
-     *
-     * Không kiểm tra:
-     * - password >= 8 ký tự
-     * - chữ hoa
-     * - chữ thường
-     *
-     * Vì những rule này nên do backend quyết định.
-     */
-
-    const nextErrors:
-      LoginErrors = {};
-
-
-    if (!email) {
-
-      nextErrors.email =
-        'Vui lòng nhập email.';
-
-    }
-
-
-    if (!password) {
-
-      nextErrors.password =
-        'Vui lòng nhập mật khẩu.';
-
-    }
-
-
-    // ===================================================
-    // FRONTEND VALIDATION FAILED
-    // ===================================================
-
-    if (
-      Object.keys(nextErrors).length > 0
-    ) {
-
-      this.errors =
-        nextErrors;
-
-      return;
-
-    }
-
-
-    // ===================================================
-    // REQUEST
-    // ===================================================
-
-    const data:
-      LoginRequest = {
-
-      email,
-
-      password,
-
-      remember:
-        this.remember,
-
+      remember: this.remember,
     };
 
 
-    // ===================================================
-    // DISPATCH LOGIN
-    // ===================================================
-
     this.store.dispatch(
-
       AuthActions.login({
         data,
       }),
-
     );
-
   }
-
-
-  // =====================================================
-  // HANDLE BACKEND ERROR
-  // =====================================================
-
- private handleServerError(
-  error: ApiErrorResponse,
-): void {
-
-  // ===================================================
-  // DEBUG BACKEND ERROR
-  // ===================================================
-
-  console.log(
-    '🔥 LOGIN BACKEND ERROR:',
-    error,
-  );
-
-  console.log(
-    '🔥 BACKEND MESSAGE:',
-    error.message,
-  );
-
-  console.log(
-    '🔥 BACKEND ERRORS:',
-    error.errors,
-  );
-
-
-  const nextErrors:
-    LoginErrors = {};
-
-
-  // ===================================================
-  // FIELD ERRORS
-  // ===================================================
-
-  if (
-    Array.isArray(error.errors)
-  ) {
-
-    console.log(
-      '🔥 FIELD ERRORS COUNT:',
-      error.errors.length,
-    );
-
-
-    for (
-      const fieldError
-      of error.errors
-    ) {
-
-      console.log(
-        '🔥 FIELD ERROR:',
-        fieldError,
-      );
-
-
-      const field =
-        fieldError.field;
-
-
-      const message =
-        fieldError.messages?.[0];
-
-
-      console.log(
-        '🔥 FIELD:',
-        field,
-      );
-
-      console.log(
-        '🔥 MESSAGE:',
-        message,
-      );
-
-
-      if (
-        !message
-      ) {
-        continue;
-      }
-
-
-      // -----------------------------------------------
-      // EMAIL ERROR
-      // -----------------------------------------------
-
-      if (
-        field === 'email'
-      ) {
-
-        nextErrors.email =
-          message;
-
-
-        console.log(
-          '❌ EMAIL ERROR:',
-          message,
-        );
-
-      }
-
-
-      // -----------------------------------------------
-      // PASSWORD ERROR
-      // -----------------------------------------------
-
-      else if (
-        field === 'password'
-      ) {
-
-        nextErrors.password =
-          message;
-
-
-        console.log(
-          '❌ PASSWORD ERROR:',
-          message,
-        );
-
-      }
-
-    }
-
-  } else {
-
-    console.log(
-      '⚠️ Backend không có errors array',
-    );
-
-  }
-
-
-  // ===================================================
-  // GENERAL BACKEND ERROR
-  // ===================================================
-
-  if (
-    !nextErrors.email &&
-    !nextErrors.password
-  ) {
-
-    nextErrors.login =
-      error.message ||
-      'Email hoặc mật khẩu không chính xác.';
-
-
-    console.log(
-      '❌ GENERAL LOGIN ERROR:',
-      nextErrors.login,
-    );
-
-  }
-
-
-  // ===================================================
-  // FINAL UI ERROR
-  // ===================================================
-
-  console.log(
-    '🔥 FINAL LOGIN ERRORS:',
-    nextErrors,
-  );
-
-
-  this.errors =
-    nextErrors;
-
-}
-
-
-  // =====================================================
-  // UPDATE EMAIL
-  // =====================================================
-
-  updateEmail(
-    value: string,
-  ): void {
-
-    this.email =
-      value;
-
-
-    /*
-     * Khi user sửa email:
-     * - xóa lỗi email
-     * - xóa lỗi login tổng quát
-     */
-
-    if (
-      this.errors.email ||
-      this.errors.login
-    ) {
-
-      this.errors = {
-
-        ...this.errors,
-
-        email:
-          undefined,
-
-        login:
-          undefined,
-
-      };
-
-    }
-
-  }
-
-
-  // =====================================================
-  // UPDATE PASSWORD
-  // =====================================================
-
-  updatePassword(
-    value: string,
-  ): void {
-
-    this.password =
-      value;
-
-
-    /*
-     * Khi user sửa password:
-     * - xóa lỗi password
-     * - xóa lỗi login tổng quát
-     */
-
-    if (
-      this.errors.password ||
-      this.errors.login
-    ) {
-
-      this.errors = {
-
-        ...this.errors,
-
-        password:
-          undefined,
-
-        login:
-          undefined,
-
-      };
-
-    }
-
-  }
-
-
-  // =====================================================
-  // REMEMBER
-  // =====================================================
-
-  updateRemember(
-    value: boolean,
-  ): void {
-
-    this.remember =
-      value;
-
-  }
-
-
-  // =====================================================
-  // PASSWORD TOGGLE
-  // =====================================================
-
-  togglePassword(): void {
-
-    this.showPw =
-      !this.showPw;
-
-  }
-
-
-  // =====================================================
-  // DEMO ACCOUNT
-  // =====================================================
-
-  // fillDemoAccount(): void {
-
-  //   this.email =
-  //     'admin@gamezone.com';
-
-  //   this.password =
-  //     'Admin123';
-
-  //   this.remember =
-  //     false;
-
-  //   this.errors = {};
-
-  // }
 
 }
