@@ -9,6 +9,10 @@ export const selectPublicComments = createSelector(
   selectCommentsPublicState,
   (state) => state.comments,
 );
+export const selectPublicCommentsSorting = createSelector(
+  selectCommentsPublicState,
+  state => state.sorting,
+);
 export const selectPublicCommentsLoading = createSelector(
   selectCommentsPublicState,
   (state) => state.loading,

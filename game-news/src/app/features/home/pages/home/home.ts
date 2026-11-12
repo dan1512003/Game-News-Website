@@ -1,3 +1,4 @@
+
 import {
   Component,
   OnInit,
@@ -6,31 +7,34 @@ import {
   signal,
   PLATFORM_ID,
   DestroyRef,
+  TransferState,
+  makeStateKey,
+  REQUEST,
 } from '@angular/core';
 
 import {
   isPlatformBrowser,
+  isPlatformServer,
 } from '@angular/common';
-
-import { RouterLink } from '@angular/router';
 
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
+
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-// API ERROR
 import {
   ApiPageError,
   toApiPageError,
 } from '../../../../shared/utils/api-error.util';
 
-// NEWS MODEL
+import { ApiErrorResponse } from '../../../../shared/models/auth/auth.model';
+
 import {
   PublicNewsListItem,
   PublicNewsQuery,
+  PublicNewsListResponse,
 } from '../../../../store/news-public/models/news-public.model';
 
-// NEWS ACTIONS
 import {
   loadPublicListing,
   loadPublicListingSuccess,
@@ -40,7 +44,6 @@ import {
   loadTrendingNewsFailure,
 } from '../../../../store/news-public/store/news-public.actions';
 
-// NEWS SELECTORS
 import {
   selectNewsPublicError,
   selectPublicListingLoading,
@@ -52,10 +55,43 @@ import {
 
 import { AppState } from '../../../../app.state';
 
+// ============================================================
+// SSR TRANSFER STATE
+// ============================================================
+
+type ListingTransferResult =
+  | {
+      status: 'success';
+      response: PublicNewsListResponse<PublicNewsListItem>;
+    }
+  | {
+      status: 'failure';
+      error: ApiErrorResponse;
+    };
+
+type TrendingTransferResult =
+  | {
+      status: 'success';
+      items: PublicNewsListItem[];
+    }
+  | {
+      status: 'failure';
+      error: ApiErrorResponse;
+    };
+
+interface HomeTransferData {
+  listing: ListingTransferResult;
+  trending: TrendingTransferResult;
+}
+
+const HOME_SSR_DATA_KEY = makeStateKey<HomeTransferData | null>(
+  'HOME_SSR_DATA',
+);
+
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [RouterLink],
+  imports: [],
   templateUrl: './home.html',
   styleUrl: './home.css',
 })
@@ -64,26 +100,25 @@ export class Home implements OnInit {
   private readonly actions$ = inject(Actions);
   private readonly destroyRef = inject(DestroyRef);
   private readonly platformId = inject(PLATFORM_ID);
-
+  private readonly transferState = inject(TransferState);
+private readonly request = inject(REQUEST, { optional: true });
   // ============================================================
-  // BROWSER / SSR
+  // PLATFORM
   // ============================================================
 
   private get isBrowser(): boolean {
     return isPlatformBrowser(this.platformId);
   }
 
-  private dispatchBrowser(action: any): void {
-    if (!this.isBrowser) {
-      return;
-    }
-
-    this.store.dispatch(action);
+  private get isServer(): boolean {
+    return isPlatformServer(this.platformId);
   }
 
   // ============================================================
-  // PAGE REQUESTS
+  // SSR STATE
   // ============================================================
+
+  readonly ssrReady = signal(false);
 
   private readonly completedRequests = signal<Set<string>>(
     new Set(),
@@ -94,6 +129,12 @@ export class Home implements OnInit {
     'trending',
   ]);
 
+  private listingTransferResult: ListingTransferResult | null = null;
+
+  private trendingTransferResult: TrendingTransferResult | null = null;
+
+  private transferSaved = false;
+
   readonly hasLoadedPage = computed(() => {
     const completed = this.completedRequests();
 
@@ -103,15 +144,11 @@ export class Home implements OnInit {
   });
 
   readonly pageLoading = computed(() => {
-    const required = this.requiredRequests();
-
     return (
+      !this.ssrReady() ||
       !this.hasLoadedPage() ||
       this.listingLoading() ||
-      (
-        required.includes('trending') &&
-        this.trendingLoading()
-      )
+      this.trendingLoading()
     );
   });
 
@@ -128,18 +165,28 @@ export class Home implements OnInit {
   private markRequestCompleted(name: string): void {
     this.completedRequests.update(current => {
       const next = new Set(current);
-
       next.add(name);
-
       return next;
     });
+
+    if (this.hasLoadedPage()) {
+      this.onAllRequestsCompleted();
+    }
   }
 
-  private resetCompletedRequests(
-    required: string[],
-  ): void {
+  private resetCompletedRequests(): void {
     this.completedRequests.set(new Set());
-    this.requiredRequests.set(required);
+
+    this.requiredRequests.set([
+      'listing',
+      'trending',
+    ]);
+
+    this.listingTransferResult = null;
+    this.trendingTransferResult = null;
+
+    this.transferSaved = false;
+    this.ssrReady.set(false);
   }
 
   // ============================================================
@@ -174,53 +221,78 @@ export class Home implements OnInit {
   // PAGE DATA
   // ============================================================
 
-  readonly heroArticle = computed(
-    () => this.newsItems()[0] ?? null,
-  );
+heroArticle = computed(() => this.trending()[0] ?? null);
 
-  readonly secondaryFeatured = computed(
-    () => this.newsItems().slice(1, 3),
-  );
+secondaryFeatured = computed(() =>
+  this.trending().slice(1, 3)
+);
 
   readonly news = computed(
-    () => this.newsItems().slice(3),
+    () => this.newsItems(),
   );
 
-  readonly PER_PAGE = 9;
+  readonly PER_PAGE = 1;
 
   page = 1;
 
   // ============================================================
   // ACTION SUBSCRIPTIONS
-  // Chỉ đăng ký trên Browser.
   // ============================================================
 
   private initializeSubscriptions(): void {
-    // LISTING
-
     this.actions$
       .pipe(
-        ofType(
-          loadPublicListingSuccess,
-          loadPublicListingFailure,
-        ),
+        ofType(loadPublicListingSuccess),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(() => {
+      .subscribe(({ response }) => {
+        this.listingTransferResult = {
+          status: 'success',
+          response,
+        };
+
         this.markRequestCompleted('listing');
       });
 
-    // TRENDING
+    this.actions$
+      .pipe(
+        ofType(loadPublicListingFailure),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ error }) => {
+        this.listingTransferResult = {
+          status: 'failure',
+          error,
+        };
+
+        this.markRequestCompleted('listing');
+      });
 
     this.actions$
       .pipe(
-        ofType(
-          loadTrendingNewsSuccess,
-          loadTrendingNewsFailure,
-        ),
+        ofType(loadTrendingNewsSuccess),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(() => {
+      .subscribe(({ items }) => {
+        this.trendingTransferResult = {
+          status: 'success',
+          items,
+        };
+
+        this.markRequestCompleted('trending');
+      });
+
+    this.actions$
+      .pipe(
+        ofType(loadTrendingNewsFailure),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ error }) => {
+        this.trendingTransferResult = {
+          status: 'failure',
+          error,
+        };
+
         this.markRequestCompleted('trending');
       });
   }
@@ -230,47 +302,156 @@ export class Home implements OnInit {
   // ============================================================
 
   ngOnInit(): void {
-    // SSR: Không đăng ký subscription và không dispatch API.
-    if (!this.isBrowser) {
+    this.initializeSubscriptions();
+
+    if (this.isServer) {
+      this.initializeServer();
       return;
     }
 
-    // Browser: Đăng ký subscription trước khi dispatch API.
-    this.initializeSubscriptions();
+    if (this.isBrowser) {
+      this.initializeBrowser();
+    }
+  }
+
+  // ============================================================
+  // SSR
+  // ============================================================
+
+  private initializeServer(): void {
+    this.resetCompletedRequests();
 
     this.loadInitialData();
   }
 
   // ============================================================
-  // INITIAL DATA
+  // BROWSER
   // ============================================================
 
-  private loadInitialData(): void {
-    if (!this.isBrowser) {
+  private initializeBrowser(): void {
+    const transferredData = this.transferState.get(
+      HOME_SSR_DATA_KEY,
+      null,
+    );
+
+    if (transferredData) {
+      this.restoreTransferredData(transferredData);
+
+      this.transferState.remove(HOME_SSR_DATA_KEY);
+
       return;
     }
 
-    this.resetCompletedRequests([
-      'listing',
-      'trending',
-    ]);
+    this.resetCompletedRequests();
 
-    this.loadPage(1);
-
-    this.dispatchBrowser(
-      loadTrendingNews({ limit: 5 }),
-    );
+    this.loadInitialData();
   }
 
+  // ============================================================
+  // RESTORE TRANSFER STATE
+  // ============================================================
+
+  private restoreTransferredData(
+    transferredData: HomeTransferData,
+  ): void {
+    if (transferredData.listing.status === 'success') {
+      this.store.dispatch(
+        loadPublicListingSuccess({
+          response: transferredData.listing.response,
+        }),
+      );
+    } else {
+      this.store.dispatch(
+        loadPublicListingFailure({
+          error: transferredData.listing.error,
+        }),
+      );
+    }
+
+    if (transferredData.trending.status === 'success') {
+      this.store.dispatch(
+        loadTrendingNewsSuccess({
+          items: transferredData.trending.items,
+        }),
+      );
+    } else {
+      this.store.dispatch(
+        loadTrendingNewsFailure({
+          error: transferredData.trending.error,
+        }),
+      );
+    }
+
+    this.completedRequests.set(
+      new Set(['listing', 'trending']),
+    );
+
+    this.ssrReady.set(true);
+  }
+
+  // ============================================================
+  // ALL REQUESTS COMPLETED
+  // ============================================================
+
+  private onAllRequestsCompleted(): void {
+    this.ssrReady.set(true);
+
+    if (!this.isServer || this.transferSaved) {
+      return;
+    }
+
+    if (
+      !this.listingTransferResult ||
+      !this.trendingTransferResult
+    ) {
+      return;
+    }
+
+    this.transferState.set(
+      HOME_SSR_DATA_KEY,
+      {
+        listing: this.listingTransferResult,
+        trending: this.trendingTransferResult,
+      },
+    );
+
+    this.transferSaved = true;
+  }
+
+  // ============================================================
+  // INITIAL DATA
+  // ============================================================
+private getInitialPage(): number {
+  let pageParam: string | null = null;
+
+  if (this.isBrowser) {
+    const url = new URL(window.location.href);
+    pageParam = url.searchParams.get('page');
+  } else if (this.isServer && this.request?.url) {
+    const url = new URL(this.request.url, 'http://localhost');
+    pageParam = url.searchParams.get('page');
+  }
+
+  const page = Number(pageParam);
+
+  return Number.isSafeInteger(page) && page > 0
+    ? page
+    : 1;
+}
+private loadInitialData(): void {
+  this.page = this.getInitialPage();
+
+  this.loadPage(this.page);
+
+  this.store.dispatch(
+    loadTrendingNews({ limit: 5 }),
+  );
+}
   // ============================================================
   // LOAD PAGE
   // ============================================================
 
   private loadPage(page: number): void {
-    if (!this.isBrowser) {
-      return;
-    }
-
     this.page = page;
 
     const query: PublicNewsQuery = {
@@ -278,13 +459,21 @@ export class Home implements OnInit {
       limit: this.PER_PAGE,
     };
 
-    this.dispatchBrowser(
+    this.store.dispatch(
       loadPublicListing({ query }),
     );
   }
 
   // ============================================================
-  // PAGINATION DATA
+  // NATIVE ARTICLE URL
+  // ============================================================
+
+  getArticleUrl(newsId: number | string): string {
+    return `/bai-viet/${encodeURIComponent(String(newsId))}`;
+  }
+
+  // ============================================================
+  // PAGINATION
   // ============================================================
 
   get total(): number {
@@ -346,38 +535,36 @@ export class Home implements OnInit {
   // PAGINATION ACTIONS
   // ============================================================
 
-  goTo(page: number): void {
-    if (
-      !this.isBrowser ||
-      page < 1 ||
-      page > this.totalPages ||
-      page === this.currentPage ||
-      this.listingLoading()
-    ) {
-      return;
-    }
-
-    // Chuyển trang chỉ cần chờ listing.
-    // Không cần tải lại trending.
-    this.resetCompletedRequests([
-      'listing',
-    ]);
-
-    this.loadPage(page);
-
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth',
-    });
+ goTo(page: number): void {
+  if (
+    !this.isBrowser ||
+    !Number.isInteger(page) ||
+    page < 1 ||
+    page > this.totalPages ||
+    page === this.currentPage ||
+    this.listingLoading()
+  ) {
+    return;
   }
 
-  previousPage(): void {
+  const url = new URL(window.location.href);
+
+  url.searchParams.set('page', String(page));
+
+  window.location.assign(url.toString());
+}
+
+previousPage(): void {
+  if (this.currentPage > 1) {
     this.goTo(this.currentPage - 1);
   }
+}
 
-  nextPage(): void {
+nextPage(): void {
+  if (this.currentPage < this.totalPages) {
     this.goTo(this.currentPage + 1);
   }
+}
 
   // ============================================================
   // CATEGORY / AUTHOR
@@ -473,7 +660,7 @@ export class Home implements OnInit {
   // THUMBNAIL URL
   // ============================================================
 
-  private readonly API_URL = 'http://localhost:3001';
+  private readonly API_URL = 'http://localhost:3002';
 
   getThumbnailUrl(
     thumbnail: string | null | undefined,
@@ -484,12 +671,10 @@ export class Home implements OnInit {
 
     const path = thumbnail.trim();
 
-    // Backend trả về URL đầy đủ.
     if (/^https?:\/\//i.test(path)) {
       return path;
     }
 
-    // Backend trả về đường dẫn tương đối.
     return `${this.API_URL}/${path.replace(/^\/+/, '')}`;
   }
 }

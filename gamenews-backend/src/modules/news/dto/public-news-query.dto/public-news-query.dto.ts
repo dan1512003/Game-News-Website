@@ -35,10 +35,10 @@ export class PublicNewsQueryDto {
   @MaxLength(100)
   category?: string;
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  pageType?: string;
+  // @IsOptional()
+  // @IsString()
+  // @MaxLength(100)
+  // pageType?: string;
 
   @IsOptional()
   @Type(() => Number)

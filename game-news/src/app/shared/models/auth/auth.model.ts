@@ -1,3 +1,4 @@
+
 // ============================================================
 // GENERIC API RESPONSE
 // ============================================================
@@ -160,9 +161,10 @@ export interface VerifyPasswordResetOtpData {
 // LOGIN / REGISTER RESPONSES
 // ============================================================
 
+// Access Token được BFF lưu trữ phía server.
+// Angular chỉ nhận thông tin user.
 export interface LoginResponseData {
   user: UserLogin;
-  accessToken: string;
 }
 
 
@@ -180,7 +182,11 @@ export interface LogoutResponseData {
 // ============================================================
 
 export interface GetMeResponseData {
+
+  isAuthenticated: boolean;
   user: UserLogin;
+
+
 }
 
 
@@ -188,10 +194,9 @@ export interface GetMeResponseData {
 // REFRESH
 // ============================================================
 
-export interface RefreshResponseData {
-  user: UserLogin;
-  accessToken: string;
-}
+// Refresh Token và Access Token do BFF quản lý.
+// Angular không cần RefreshResponseData.
+// ============================================================
 
 
 // ============================================================
@@ -210,15 +215,15 @@ export interface UserResponseData {
 
 export type RegisterResponse =
   ApiResponse<UserLogin>;
+export interface LoginResponse {
+  message: string;
+  user: UserLogin;
+}
 
-export type LoginResponse =
-  ApiResponse<LoginResponseData>;
-
-export type GetMeResponse =
-  ApiResponse<GetMeResponseData>;
-
-export type RefreshResponse =
-  ApiResponse<RefreshResponseData>;
+export interface GetMeResponse {
+  isAuthenticated: boolean;
+  user: UserLogin;
+}
 
 export type LogoutResponse =
   ApiResponse<LogoutResponseData>;

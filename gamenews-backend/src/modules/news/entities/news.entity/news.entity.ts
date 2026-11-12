@@ -5,6 +5,7 @@ import {
   ManyToOne,
   OneToMany,
   JoinColumn,
+  Index,
 } from 'typeorm';
 
 import type { Relation } from 'typeorm';
@@ -16,6 +17,71 @@ import { CommentEntity } from '../../../comments/entities/comment.entity/comment
 import { NewsTagEntity } from '../../../news-tags/entities/news-tag.entity/news-tag.entity.js';
 
 @Entity('news')
+// =========================
+// INDEXES - ADMIN NEWS
+// =========================
+
+// Lọc theo trạng thái và sắp xếp theo newsId
+@Index('idx_news_status_news_id', ['status', 'newsId'])
+
+// Lọc tin theo tác giả và trạng thái
+@Index('idx_news_author_status_news_id', [
+  'authorId',
+  'status',
+  'newsId',
+])
+
+// Lọc tin theo người duyệt và trạng thái
+@Index('idx_news_reviewer_status_news_id', [
+  'reviewerId',
+  'status',
+  'newsId',
+])
+
+// Lọc tin theo danh mục và trạng thái
+@Index('idx_news_category_status_news_id', [
+  'categoryId',
+  'status',
+  'newsId',
+])
+
+// =========================
+// INDEXES - PUBLIC NEWS
+// =========================
+
+// Lọc tin đã xuất bản, sắp xếp theo ngày xuất bản
+@Index('idx_news_public_published', ['publishedAt', 'newsId'], {
+  where: `"status" = 'published'`,
+})
+
+// Lọc tin đã xuất bản theo danh mục
+@Index(
+  'idx_news_public_category_published',
+  ['categoryId', 'publishedAt', 'newsId'],
+  {
+    where: `"status" = 'published'`,
+  },
+)
+
+// Lọc tin theo điểm đánh giá
+@Index('idx_news_public_review_score', ['reviewScore'], {
+  where: `"status" = 'published' AND "review_score" IS NOT NULL`,
+})
+
+// Sắp xếp tin theo lượt xem
+@Index(
+  'idx_news_public_trending',
+  ['views', 'publishedAt', 'newsId'],
+  {
+    where: `"status" = 'published'`,
+  },
+)
+
+// Lọc tin đã lên lịch
+@Index('idx_news_scheduled_at', ['scheduledAt'], {
+  where: `"status" = 'scheduled'`,
+})
+
 export class NewsEntity {
   @PrimaryGeneratedColumn({
     name: 'news_id',

@@ -1,4 +1,3 @@
-
 import { createAction, props } from '@ngrx/store';
 
 import {
@@ -126,6 +125,27 @@ export const loadRelatedNewsSuccess = createAction(
 export const loadRelatedNewsFailure = createAction(
   '[News Public] Load Related Failure',
   props<{ error: ApiErrorResponse }>(),
+);
+
+// =====================================================
+// SSR HYDRATION
+// =====================================================
+
+/**
+ * Khôi phục dữ liệu Detail và Related từ Angular TransferState
+ * vào NgRx Store trên trình duyệt.
+ *
+ * Không gọi API.
+ */
+export const hydratePublicNewsDetail = createAction(
+  '[News Public] Hydrate Detail',
+  props<{
+    newsId: string;
+    item: PublicNewsDetail | null;
+    related: PublicNewsRelatedResponse | null;
+    detailError: ApiErrorResponse | null;
+    relatedError: ApiErrorResponse | null;
+  }>(),
 );
 
 // =====================================================

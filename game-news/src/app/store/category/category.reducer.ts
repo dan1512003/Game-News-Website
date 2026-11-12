@@ -124,35 +124,27 @@ export const categoryReducer = createReducer(
     successMessage: null,
   })),
 
-  on(deleteCategorySuccess, (state, { id, message }) => ({
-    ...state,
+on(deleteCategorySuccess, (state, { message }) => ({
+  ...state,
 
-    categories: state.categories.filter(
-      (category) => category.category_id !== id,
-    ),
+  // Giữ nguyên danh sách cũ trong lúc điều hướng SSR.
+  // Không xóa category khỏi Store ngay lập tức.
+  categories: state.categories,
 
-    categoryOptions: state.categoryOptions.filter(
-      (category) => category.category_id !== id,
-    ),
+  // Không thay đổi tổng số bản ghi.
+  meta: state.meta,
 
-    meta: {
-      ...state.meta,
-      total: Math.max(0, state.meta.total - 1),
-      totalPages: Math.ceil(
-        Math.max(0, state.meta.total - 1) /
-          state.meta.limit,
-      ),
-    },
+  // Không thay đổi categoryOptions.
+  categoryOptions: state.categoryOptions,
 
-    deleting: false,
-    successMessage: message,
+  // Kết thúc trạng thái xử lý API.
+  deleting: false,
 
-    selectedCategory:
-      state.selectedCategory?.category_id === id
-        ? null
-        : state.selectedCategory,
-  })),
+  successMessage: message,
 
+  // Giữ nguyên selectedCategory.
+  selectedCategory: state.selectedCategory,
+})),
   // ===== Operation failure =====
   on(categoryOperationFailure, (state, { error }) => ({
     ...state,

@@ -1,8 +1,7 @@
-
 <div class="comments-page">
 
   @if (forbiddenError()) {
-   
+
     <div
       class="error-modal-overlay"
       role="presentation"
@@ -45,7 +44,6 @@
 
   } @else if (pageLoading()) {
 
-   
     <div class="news-page-state">
       <div class="news-loading-spinner"></div>
       <p>Đang tải bình luận...</p>
@@ -53,7 +51,7 @@
 
   } @else if (pageError(); as error) {
 
-  <div class="news-page-state news-error-state">
+    <div class="news-page-state news-error-state">
 
       <div class="news-error-code">
         {{ error.status ?? 'ERROR' }}
@@ -63,16 +61,13 @@
         {{ error.name }}
       </h2>
 
-      <!-- Nếu muốn hiển thị nội dung lỗi, bỏ comment bên dưới -->
-      <!-- <p>{{ pageError.message }}</p> -->
-
     </div>
-  
 
   } @else {
 
     <!-- PAGE HEADER -->
     <div class="page-header">
+
       <div class="page-title">
         <span class="page-icon">💬</span>
         <h1>Bình luận</h1>
@@ -83,7 +78,9 @@
       </div>
 
       <div class="page-header-right">
+
         <div class="search-box">
+
           <svg
             width="13"
             height="13"
@@ -100,6 +97,7 @@
             type="text"
             [ngModel]="search()"
             (ngModelChange)="setSearch($event)"
+            (keyup.enter)="applySearch()"
             placeholder="Tìm bình luận, tên user..."
           />
 
@@ -112,12 +110,15 @@
               ×
             </button>
           }
+
         </div>
+
       </div>
     </div>
 
     <!-- TABS -->
     <div class="tabs">
+
       @for (tab of TABS; track tab.key) {
         <button
           type="button"
@@ -133,7 +134,6 @@
               ? tab.color
               : '#4a4540'
           "
-          [disabled]="loading()"
           (click)="setTab(tab.key)"
         >
           {{ tab.label }}
@@ -143,23 +143,27 @@
           </span>
         </button>
       }
+
     </div>
 
-    <!-- SUCCESS -->
-    @if (successMessage()) {
+    <!-- SUCCESS MESSAGE AFTER FULL PAGE RELOAD -->
+    @if (visibleSuccessMessage(); as message) {
       <div
         class="success-message"
         role="status"
         aria-live="polite"
       >
-        {{ successMessage() }}
+        {{ message }}
       </div>
     }
 
     <!-- TABLE -->
     <div class="table-wrapper">
+
       <div class="table-scroll">
+
         <table>
+
           <thead>
             <tr>
               <th>#</th>
@@ -175,35 +179,38 @@
           <tbody>
 
             <!-- LOADING -->
-            @if (loading()) {
-          
-    <!-- TABLE LOADING -->
+            @if (showTableLoading()) {
 
-    <tr>
-      <td colspan="6" class="table-loading">
+              <tr>
+                <td colspan="7" class="table-loading">
 
-        <div
-          class="table-loading-content"
-          role="status"
-          aria-label="Đang tải người dùng"
-        >
+                  <div
+                    class="table-loading-content"
+                    role="status"
+                    aria-label="Đang tải bình luận"
+                  >
 
-          <div class="loading-dots">
-            <span></span>
-            <span></span>
-            <span></span>
-          </div>
+                    <div class="loading-dots">
+                      <span></span>
+                      <span></span>
+                      <span></span>
+                    </div>
 
-        </div>
+                  </div>
 
-      </td>
-    </tr>
+                </td>
+              </tr>
 
             } @else {
 
               <!-- COMMENT LIST -->
-              @for (comment of paged(); track comment.comment_id) {
+              @for (
+                comment of paged();
+                track comment.comment_id
+              ) {
+
                 <tr>
+
                   <!-- ID -->
                   <td>
                     <span class="comment-id">
@@ -214,6 +221,7 @@
                   <!-- USER -->
                   <td>
                     <div class="user-cell">
+
                       <div class="user-avatar">
                         {{
                           getUsername(comment)
@@ -225,11 +233,13 @@
                       <span>
                         {{ getUsername(comment) }}
                       </span>
+
                     </div>
                   </td>
 
                   <!-- CONTENT -->
                   <td class="content-cell">
+
                     <p class="comment-content">
                       {{ comment.content }}
                     </p>
@@ -248,16 +258,19 @@
                     >
                       👁 Xem đầy đủ
                     </button>
+
                   </td>
 
                   <!-- ARTICLE -->
                   <td>
                     <span class="article-title">
+
                       {{ getNewsTitle(comment) | slice:0:32 }}
 
                       @if (getNewsTitle(comment).length > 32) {
                         ...
                       }
+
                     </span>
                   </td>
 
@@ -283,16 +296,19 @@
 
                   <!-- ACTIONS -->
                   <td>
+
                     <div class="actions">
 
                       @if (canCheck()) {
+
                         <button
                           type="button"
                           class="action-button approve"
                           [class.active]="comment.status === 'approved'"
                           [disabled]="
                             comment.status === 'approved' ||
-                            submitting()
+                            submitting() ||
+                            refreshingAfterMutation()
                           "
                           (click)="mark(comment, 'approved')"
                         >
@@ -305,12 +321,14 @@
                           [class.active]="comment.status === 'spam'"
                           [disabled]="
                             comment.status === 'spam' ||
-                            submitting()
+                            submitting() ||
+                            refreshingAfterMutation()
                           "
                           (click)="mark(comment, 'spam')"
                         >
                           × Không hợp lệ
                         </button>
+
                       }
 
                       @if (canDelete()) {
@@ -330,28 +348,38 @@
                       }
 
                     </div>
+
                   </td>
+
                 </tr>
+
               }
 
               <!-- EMPTY -->
               @if (paged().length === 0) {
+
                 <tr>
                   <td colspan="7" class="empty-state">
                     <div class="empty-icon">💬</div>
                     <p>Không có bình luận nào</p>
                   </td>
                 </tr>
+
               }
+
             }
 
           </tbody>
+
         </table>
+
       </div>
+
     </div>
 
     <!-- PAGINATION -->
-    @if (hasLoadedComments() && !loading() && totalPages() > 1) {
+    @if (totalPages() > 1) {
+
       <div class="pagination">
 
         <span class="pagination-info">
@@ -361,60 +389,76 @@
 
         <div class="pagination-controls">
 
+          <!-- PREVIOUS -->
           <button
             type="button"
             class="pagination-btn"
-            [disabled]="page() === 1 || loading()"
-            (click)="changePage(page() - 1)"
+            [disabled]="currentPage() <= 1"
+            (click)="changePage(currentPage() - 1)"
           >
             ←
           </button>
 
+          <!-- PAGE NUMBERS -->
           <div class="pagination-pages">
-            @for (item of paginationItems(); track $index) {
+
+            @for (
+              item of paginationItems();
+              track $index
+            ) {
+
               @if (item === 'dots') {
+
                 <span class="pagination-dots">
                   ...
                 </span>
+
               } @else {
+
                 <button
                   type="button"
                   class="pagination-btn"
                   [class.active]="item === currentPage()"
-                  [disabled]="loading()"
                   (click)="changePage(item)"
                 >
                   {{ item }}
                 </button>
+
               }
+
             }
+
           </div>
 
+          <!-- NEXT -->
           <button
             type="button"
             class="pagination-btn"
-            [disabled]="
-              currentPage() === totalPages() || loading()
-            "
+            [disabled]="currentPage() >= totalPages()"
             (click)="changePage(currentPage() + 1)"
           >
             →
           </button>
 
         </div>
+
       </div>
+
     }
 
     <!-- DELETE DIALOG -->
     @if (deleteItem(); as item) {
+
       <div
         class="modal-overlay"
         (click)="closeDelete()"
       >
+
         <div
           class="delete-dialog"
           (click)="$event.stopPropagation()"
         >
+
           <div class="dialog-icon">⚠</div>
 
           <h3>Xác nhận</h3>
@@ -426,6 +470,7 @@
           </p>
 
           <div class="dialog-actions">
+
             <button
               type="button"
               class="cancel-button"
@@ -443,17 +488,23 @@
             >
               {{ deleting() ? 'Đang xóa...' : 'Xóa' }}
             </button>
+
           </div>
+
         </div>
+
       </div>
+
     }
 
     <!-- COMMENT DETAIL MODAL -->
     @if (viewItem(); as comment) {
+
       <div
         class="modal-overlay"
         (click)="closeComment()"
       >
+
         <div
           class="comment-modal"
           (click)="$event.stopPropagation()"
@@ -461,7 +512,9 @@
 
           <!-- HEADER -->
           <div class="modal-header">
+
             <div class="modal-user">
+
               <div class="user-avatar large">
                 {{
                   getUsername(comment)
@@ -471,6 +524,7 @@
               </div>
 
               <div>
+
                 <p class="modal-username">
                   {{ getUsername(comment) }}
                 </p>
@@ -489,7 +543,9 @@
                 <p class="modal-date">
                   {{ getUserEmail(comment) }}
                 </p>
+
               </div>
+
             </div>
 
             <button
@@ -499,12 +555,14 @@
             >
               ×
             </button>
+
           </div>
 
           <!-- ARTICLE PREVIEW -->
           <div class="article-row">
 
             @if (getArticle(comment.news_id); as article) {
+
               @if (article.thumbnail) {
                 <img
                   [src]="getThumbnailUrl(article.thumbnail)"
@@ -513,6 +571,7 @@
               }
 
               <div class="article-info">
+
                 <p class="small-label">
                   Bài viết
                 </p>
@@ -526,9 +585,13 @@
                   ·
                   {{ article.published_at || '—' }}
                 </p>
+
               </div>
+
             } @else {
+
               <div class="article-info">
+
                 <p class="small-label">
                   Bài viết
                 </p>
@@ -536,7 +599,9 @@
                 <p class="article-name">
                   {{ getNewsTitle(comment) }}
                 </p>
+
               </div>
+
             }
 
             <button
@@ -546,18 +611,23 @@
             >
               👁 Xem bài viết
             </button>
+
           </div>
 
           <!-- PARENT COMMENT -->
           @if (getParentComment(comment); as parent) {
+
             <div class="parent-comment">
+
               <p class="parent-label">
                 ↩ Đang trả lời
                 {{ getParentUsername(parent) }}
               </p>
 
               <p>{{ parent.content }}</p>
+
             </div>
+
           }
 
           <!-- COMMENT CONTENT -->
@@ -567,14 +637,18 @@
 
           <!-- ACTIONS -->
           <div class="modal-footer">
+
             <div>
+
               @if (canCheck()) {
+
                 <button
                   type="button"
                   class="action-button approve"
                   [disabled]="
                     comment.status === 'approved' ||
-                    submitting()
+                    submitting() ||
+                    refreshingAfterMutation()
                   "
                   (click)="mark(comment, 'approved')"
                 >
@@ -586,15 +660,18 @@
                   class="action-button spam"
                   [disabled]="
                     comment.status === 'spam' ||
-                    submitting()
+                    submitting() ||
+                    refreshingAfterMutation()
                   "
                   (click)="mark(comment, 'spam')"
                 >
                   × Không hợp lệ
                 </button>
+
               }
 
               @if (canDelete()) {
+
                 <button
                   type="button"
                   class="delete-button"
@@ -603,7 +680,9 @@
                 >
                   🗑 Xóa
                 </button>
+
               }
+
             </div>
 
             <span
@@ -615,18 +694,23 @@
                   ?? comment.status
               }}
             </span>
+
           </div>
 
         </div>
+
       </div>
+
     }
 
     <!-- ARTICLE MODAL -->
     @if (viewArticleId(); as articleId) {
+
       <div
         class="article-overlay"
         (click)="closeArticle()"
       >
+
         <div
           class="article-modal"
           (click)="$event.stopPropagation()"
@@ -634,6 +718,7 @@
 
           <!-- HEADER -->
           <div class="article-modal-header">
+
             <button
               type="button"
               (click)="closeArticle()"
@@ -649,9 +734,11 @@
             >
               ×
             </button>
+
           </div>
 
           @if (getArticle(articleId); as article) {
+
             @if (article.thumbnail) {
               <img
                 class="article-cover"
@@ -678,6 +765,7 @@
               <h1>{{ article.title }}</h1>
 
               <div class="article-author">
+
                 <div class="author-avatar">
                   {{
                     getArticleAuthorName(article.author)
@@ -687,14 +775,17 @@
                 </div>
 
                 <div>
+
                   <p>
                     {{ getArticleAuthorName(article.author) }}
                   </p>
 
                   <small>Tác giả</small>
+
                 </div>
 
                 <div class="article-stats">
+
                   {{ article.published_at || '—' }}
 
                   @if (article.views !== undefined) {
@@ -703,7 +794,9 @@
                       lượt xem
                     </span>
                   }
+
                 </div>
+
               </div>
 
               <!-- CONTENT BLOCKS -->
@@ -711,6 +804,7 @@
                 block of getArticleBlocks(articleId);
                 track block.position
               ) {
+
                 @switch (block.type) {
 
                   @case ('paragraph') {
@@ -743,6 +837,7 @@
                   }
 
                 }
+
               }
 
               @if (getArticleBlocks(articleId).length === 0) {
@@ -752,19 +847,26 @@
               }
 
             </div>
+
           } @else if (loadingDetail()) {
+
             <div class="article-loading">
               <span class="loader-spinner"></span>
               <span>Đang tải bài viết...</span>
             </div>
+
           } @else {
+
             <div class="empty-state">
               Không tìm thấy bài viết.
             </div>
+
           }
 
         </div>
+
       </div>
+
     }
 
   }

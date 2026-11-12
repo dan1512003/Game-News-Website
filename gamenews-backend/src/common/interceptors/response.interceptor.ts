@@ -1,3 +1,4 @@
+
 import {
   CallHandler,
   ExecutionContext,
@@ -19,17 +20,16 @@ export class ResponseInterceptor
     const request =
       context.switchToHttp().getRequest();
 
- return next.handle().pipe(
-  map((data) => {
-    return {
-      statusCode: 200,
-      message: data?.message ?? 'Success',
-     data: data?.data ?? data,
-      timestamp: new Date().toISOString(),
-      path: request.url,
-    };
-  }),
-);
-
+    return next.handle().pipe(
+      map((data) => {
+        return {
+          statusCode: context.switchToHttp().getResponse().statusCode,
+          message: data?.message ?? 'Success',
+          data,
+          timestamp: new Date().toISOString(),
+          path: request.originalUrl ?? request.url,
+        };
+      }),
+    );
   }
 }

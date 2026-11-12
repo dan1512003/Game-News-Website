@@ -1,3 +1,4 @@
+
 import {
   Component,
   DestroyRef,
@@ -6,17 +7,18 @@ import {
   computed,
   signal,
   PLATFORM_ID,
+  TransferState,
+  makeStateKey,
 } from '@angular/core';
 
 import {
   CommonModule,
   isPlatformBrowser,
+  isPlatformServer,
 } from '@angular/common';
 
 import {
   ActivatedRoute,
-  Router,
-  RouterLink,
 } from '@angular/router';
 
 import { FormsModule } from '@angular/forms';
@@ -25,6 +27,7 @@ import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
 import {
   distinctUntilChanged,
   map,
@@ -37,7 +40,11 @@ import {
 } from '../../shared/utils/api-error.util';
 
 // AUTH
-import type { UserLogin } from '../../shared/models/auth/auth.model';
+import type {
+  ApiErrorResponse,
+  UserLogin,
+} from '../../shared/models/auth/auth.model';
+
 import * as AuthSelectors from '../../store/auth/auth.selectors';
 
 // NEWS
@@ -45,6 +52,7 @@ import type {
   PublicNewsDetail,
   PublicNewsContentBlock,
   PublicRelatedNewsItem,
+  PublicNewsRelatedResponse,
 } from '../../store/news-public/models/news-public.model';
 
 import * as NewsPublicActions from '../../store/news-public/store/news-public.actions';
@@ -98,38 +106,79 @@ interface CommentView {
   raw: PublicComment;
 }
 
+// ============================================================
+// SSR TRANSFER STATE
+// ============================================================
+
+interface NewsDetailTransfer {
+  newsId: string;
+
+  detail: PublicNewsDetail | null;
+
+  related: PublicNewsRelatedResponse | null;
+
+  comments: PublicComment[];
+
+  detailError: ApiErrorResponse | null;
+
+  relatedError: ApiErrorResponse | null;
+
+  commentsError: ApiErrorResponse | null;
+
+  detailLoaded: boolean;
+
+  relatedLoaded: boolean;
+
+  commentsLoaded: boolean;
+}
+
+function createNewsDetailTransferKey(newsId: string) {
+  return makeStateKey<NewsDetailTransfer>(
+    `NEWS_DETAIL_TRANSFER_${newsId}`,
+  );
+}
+
+// ============================================================
+// COMPONENT
+// ============================================================
+
 @Component({
   selector: 'app-news-detail',
   standalone: true,
   imports: [
     CommonModule,
-    RouterLink,
     FormsModule,
   ],
   templateUrl: './news-detail.html',
   styleUrl: './news-detail.css',
 })
 export class NewsDetail implements OnInit {
+
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
+
   private readonly store = inject(Store);
+
   private readonly actions$ = inject(Actions);
+
   private readonly destroyRef = inject(DestroyRef);
+
   private readonly platformId = inject(PLATFORM_ID);
 
+  private readonly transferState = inject(TransferState);
+
   // ============================================================
-  // BROWSER / SSR
+  // PLATFORM
   // ============================================================
 
   private get isBrowser(): boolean {
     return isPlatformBrowser(this.platformId);
   }
 
-  private dispatchBrowser(action: any): void {
-    if (!this.isBrowser) {
-      return;
-    }
+  private get isServer(): boolean {
+    return isPlatformServer(this.platformId);
+  }
 
+  private dispatch(action: any): void {
     this.store.dispatch(action);
   }
 
@@ -192,9 +241,6 @@ export class NewsDetail implements OnInit {
   );
 
   readonly pageLoading = computed(() => {
-    if (!this.isBrowser) {
-      return false;
-    }
 
     if (!this.currentNewsId()) {
       return false;
@@ -208,6 +254,7 @@ export class NewsDetail implements OnInit {
   });
 
   readonly pageError = computed<ApiPageError | null>(() => {
+
     if (!this.hasLoadedPage()) {
       return null;
     }
@@ -216,13 +263,19 @@ export class NewsDetail implements OnInit {
       this.publicNewsError() ??
       this.publicCommentsError();
 
-    return error ? toApiPageError(error) : null;
+    return error
+      ? toApiPageError(error)
+      : null;
   });
 
   private markRequestCompleted(name: string): void {
+
     this.completedRequests.update(current => {
+
       const next = new Set(current);
+
       next.add(name);
+
       return next;
     });
   }
@@ -232,12 +285,512 @@ export class NewsDetail implements OnInit {
   }
 
   private markAllRequestsCompleted(): void {
+
     this.completedRequests.set(
       new Set([
         'detail',
         'related',
         'comments',
       ]),
+    );
+  }
+
+  // ============================================================
+  // SSR TRANSFER DATA
+  // ============================================================
+
+  private ssrTransferData: NewsDetailTransfer | null = null;
+
+  private ssrRequestId: string | null = null;
+
+  private initializeSsrTransferData(newsId: string): void {
+
+    if (!this.isServer) {
+      return;
+    }
+
+    this.ssrRequestId = newsId;
+
+    this.ssrTransferData = {
+
+      newsId,
+
+      detail: null,
+
+      related: null,
+
+      comments: [],
+
+      detailError: null,
+
+      relatedError: null,
+
+      commentsError: null,
+
+      detailLoaded: false,
+
+      relatedLoaded: false,
+
+      commentsLoaded: false,
+    };
+  }
+
+  // ============================================================
+  // SAVE TRANSFER STATE
+  // ============================================================
+
+  private saveSsrTransferState(): void {
+
+    if (
+      !this.isServer ||
+      !this.ssrTransferData ||
+      !this.ssrRequestId
+    ) {
+      return;
+    }
+
+    const data = this.ssrTransferData;
+
+    const allLoaded =
+      data.detailLoaded &&
+      data.relatedLoaded &&
+      data.commentsLoaded;
+
+    if (!allLoaded) {
+      return;
+    }
+
+    const key = createNewsDetailTransferKey(
+      this.ssrRequestId,
+    );
+
+    this.transferState.set(
+      key,
+      data,
+    );
+  }
+
+  // ============================================================
+  // BROWSER HYDRATION
+  // ============================================================
+
+  private restoreTransferState(newsId: string): boolean {
+
+    if (!this.isBrowser) {
+      return false;
+    }
+
+    const key = createNewsDetailTransferKey(newsId);
+
+    if (!this.transferState.hasKey(key)) {
+      return false;
+    }
+
+    const transfer = this.transferState.get(
+      key,
+      null as unknown as NewsDetailTransfer,
+    );
+
+    // Xóa TransferState sau khi đọc.
+    this.transferState.remove(key);
+
+    if (
+      !transfer ||
+      transfer.newsId !== newsId ||
+      !transfer.detailLoaded ||
+      !transfer.relatedLoaded ||
+      !transfer.commentsLoaded
+    ) {
+      return false;
+    }
+
+    // ----------------------------------------------------------
+    // HYDRATE NEWS DETAIL + RELATED
+    // ----------------------------------------------------------
+
+    this.dispatch(
+      NewsPublicActions.hydratePublicNewsDetail({
+        newsId: transfer.newsId,
+
+        item: transfer.detail,
+
+        related: transfer.related,
+
+        detailError: transfer.detailError,
+
+        relatedError: transfer.relatedError,
+      }),
+    );
+
+    // ----------------------------------------------------------
+    // HYDRATE COMMENTS
+    // ----------------------------------------------------------
+
+    this.dispatch(
+      CommentsPublicActions.hydratePublicComments({
+        newsId: transfer.newsId,
+
+        comments: transfer.comments,
+
+        error: transfer.commentsError,
+      }),
+    );
+
+    // Đánh dấu tất cả request đã hoàn tất.
+    this.markAllRequestsCompleted();
+
+    return true;
+  }
+
+  // ============================================================
+  // SSR ACTION SUBSCRIPTIONS
+  // ============================================================
+
+  private initializeSubscriptions(): void {
+
+    // ==========================================================
+    // NEWS DETAIL SUCCESS
+    // ==========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          NewsPublicActions.loadPublicNewsDetailSuccess,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ item }) => {
+
+        this.markRequestCompleted('detail');
+
+        if (
+          !this.isServer ||
+          !this.ssrTransferData ||
+          !this.ssrRequestId ||
+          String(item.id) !== this.ssrRequestId
+        ) {
+          return;
+        }
+
+        this.ssrTransferData.detail = item;
+
+        this.ssrTransferData.detailError = null;
+
+        this.ssrTransferData.detailLoaded = true;
+
+        this.saveSsrTransferState();
+      });
+
+    // ==========================================================
+    // NEWS DETAIL FAILURE
+    // ==========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          NewsPublicActions.loadPublicNewsDetailFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ error }) => {
+
+        this.markRequestCompleted('detail');
+
+        if (
+          !this.isServer ||
+          !this.ssrTransferData
+        ) {
+          return;
+        }
+
+        this.ssrTransferData.detail = null;
+
+        this.ssrTransferData.detailError = error;
+
+        this.ssrTransferData.detailLoaded = true;
+
+        this.saveSsrTransferState();
+      });
+
+    // ==========================================================
+    // RELATED NEWS SUCCESS
+    // ==========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          NewsPublicActions.loadRelatedNewsSuccess,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ response }) => {
+
+        this.markRequestCompleted('related');
+
+        if (
+          !this.isServer ||
+          !this.ssrTransferData
+        ) {
+          return;
+        }
+
+        this.ssrTransferData.related = response;
+
+        this.ssrTransferData.relatedError = null;
+
+        this.ssrTransferData.relatedLoaded = true;
+
+        this.saveSsrTransferState();
+      });
+
+    // ==========================================================
+    // RELATED NEWS FAILURE
+    // ==========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          NewsPublicActions.loadRelatedNewsFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ error }) => {
+
+        this.markRequestCompleted('related');
+
+        if (
+          !this.isServer ||
+          !this.ssrTransferData
+        ) {
+          return;
+        }
+
+        this.ssrTransferData.related = null;
+
+        this.ssrTransferData.relatedError = error;
+
+        this.ssrTransferData.relatedLoaded = true;
+
+        this.saveSsrTransferState();
+      });
+
+    // ==========================================================
+    // COMMENTS SUCCESS
+    // ==========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          CommentsPublicActions.loadCommentsSuccess,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ newsId, comments }) => {
+
+        if (
+          this.isServer &&
+          newsId !== this.ssrRequestId
+        ) {
+          return;
+        }
+
+        this.markRequestCompleted('comments');
+
+        if (
+          !this.isServer ||
+          !this.ssrTransferData
+        ) {
+          return;
+        }
+
+        this.ssrTransferData.comments = comments;
+
+        this.ssrTransferData.commentsError = null;
+
+        this.ssrTransferData.commentsLoaded = true;
+
+        this.saveSsrTransferState();
+      });
+
+    // ==========================================================
+    // COMMENTS FAILURE
+    // ==========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          CommentsPublicActions.loadCommentsFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ error }) => {
+
+        this.markRequestCompleted('comments');
+
+        if (
+          !this.isServer ||
+          !this.ssrTransferData
+        ) {
+          return;
+        }
+
+        this.ssrTransferData.comments = [];
+
+        this.ssrTransferData.commentsError = error;
+
+        this.ssrTransferData.commentsLoaded = true;
+
+        this.saveSsrTransferState();
+      });
+  }
+
+  // ============================================================
+  // INIT
+  // ============================================================
+
+  ngOnInit(): void {
+
+    // Đăng ký Actions trên cả SSR và Browser.
+    this.initializeSubscriptions();
+
+    // Theo dõi route ID trên cả SSR và Browser.
+    this.route.paramMap
+      .pipe(
+        map(params => params.get('id')),
+        distinctUntilChanged(),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(id => {
+        this.handleRouteChange(id);
+      });
+  }
+
+
+getCommentDisplayName(comment: CommentView): string {
+  if (!this.user) {
+    return comment.name;
+  }
+
+  const currentUserId = this.normalizeId(
+    this.getUserId(this.user),
+  );
+
+  const commentUserId = this.normalizeId(
+    comment.userId,
+  );
+
+  return currentUserId &&
+    commentUserId &&
+    currentUserId === commentUserId
+      ? 'Bạn'
+      : comment.name;
+}
+
+  // ============================================================
+  // HANDLE ROUTE CHANGE
+  // ============================================================
+
+  private handleRouteChange(id: string | null): void {
+
+    this.currentNewsIdState.set(id);
+
+    this.routeArticleError.set(null);
+
+    this.localCommentError.set(null);
+
+    this.localCommentSuccess.set(null);
+
+    this.relatedCurrentPage = 1;
+
+    this.visibleCommentCount = 2;
+
+    this.expandedComments = {};
+
+    this.expandedReplies = {};
+
+    this.replyOpen = {};
+
+    this.replyTexts = {};
+
+    this.resetCompletedRequests();
+
+    if (!id) {
+
+      this.routeArticleError.set(
+        'Không tìm thấy mã bài viết.',
+      );
+
+      this.markAllRequestsCompleted();
+
+      return;
+    }
+
+    // ==========================================================
+    // BROWSER: RESTORE TRANSFER STATE
+    // ==========================================================
+
+    if (this.isBrowser) {
+
+      const restored = this.restoreTransferState(id);
+
+      // Có dữ liệu SSR thì không gọi lại API.
+      if (restored) {
+        return;
+      }
+
+      // Không có TransferState thì tải dữ liệu mới.
+      this.dispatch(
+        NewsPublicActions.clearPublicNewsDetail(),
+      );
+
+      this.dispatch(
+        CommentsPublicActions.clearComments(),
+      );
+    }
+
+    // ==========================================================
+    // SERVER: INITIALIZE TRANSFER DATA
+    // ==========================================================
+
+    if (this.isServer) {
+      this.initializeSsrTransferData(id);
+    }
+
+    // ==========================================================
+    // LOAD DATA
+    // ==========================================================
+
+    this.loadInitialData(id);
+  }
+
+  // ============================================================
+  // LOAD INITIAL DATA
+  // ============================================================
+
+  private loadInitialData(id: string): void {
+
+    // DETAIL
+    this.dispatch(
+      NewsPublicActions.loadPublicNewsDetail({
+        id,
+      }),
+    );
+
+    // RELATED NEWS
+    this.dispatch(
+      NewsPublicActions.loadRelatedNews({
+        id,
+        page: 1,
+        limit: this.relatedPageSize,
+      }),
+    );
+
+    // COMMENTS
+    this.dispatch(
+      CommentsPublicActions.loadComments({
+        newsId: id,
+        sortBy: this.sortBy,
+      }),
     );
   }
 
@@ -284,13 +837,17 @@ export class NewsDetail implements OnInit {
   readonly publicCommentsSuccessMessage = this.store.selectSignal(
     CommentsPublicSelectors.selectCommentsPublicSuccessMessage,
   );
-
+readonly publicCommentsSorting = this.store.selectSignal(
+  CommentsPublicSelectors.selectPublicCommentsSorting,
+);
   // ============================================================
   // ARTICLE
   // ============================================================
 
   readonly article = computed<Article | null>(() => {
+
     const item = this.publicNewsDetail();
+
     const currentId = this.currentNewsId();
 
     if (
@@ -309,6 +866,7 @@ export class NewsDetail implements OnInit {
   }
 
   get isArticleLoading(): boolean {
+
     return (
       Boolean(this.currentNewsId()) &&
       (
@@ -322,6 +880,7 @@ export class NewsDetail implements OnInit {
   }
 
   get articleError(): string | null {
+
     return (
       this.routeArticleError() ??
       this.pageError()?.message ??
@@ -342,6 +901,7 @@ export class NewsDetail implements OnInit {
   }
 
   get commentError(): string | null {
+
     return (
       this.localCommentError() ??
       this.publicCommentsError()?.message ??
@@ -350,6 +910,7 @@ export class NewsDetail implements OnInit {
   }
 
   get commentSuccessMessage(): string | null {
+
     return (
       this.localCommentSuccess() ??
       this.publicCommentsSuccessMessage() ??
@@ -366,6 +927,7 @@ export class NewsDetail implements OnInit {
   }
 
   private get relatedTotalPageCount(): number {
+
     return Number(
       this.relatedNewsResponse()?.totalPages ?? 0,
     );
@@ -394,173 +956,18 @@ export class NewsDetail implements OnInit {
   expandedReplies: Record<string, boolean> = {};
 
   // ============================================================
-  // ACTION SUBSCRIPTIONS
-  // Chỉ đăng ký trên Browser.
-  // ============================================================
-
-  private initializeSubscriptions(): void {
-    // NEWS DETAIL
-
-    this.actions$
-      .pipe(
-        ofType(
-          NewsPublicActions.loadPublicNewsDetailSuccess,
-          NewsPublicActions.loadPublicNewsDetailFailure,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        this.markRequestCompleted('detail');
-      });
-
-    // RELATED NEWS
-
-    this.actions$
-      .pipe(
-        ofType(
-          NewsPublicActions.loadRelatedNewsSuccess,
-          NewsPublicActions.loadRelatedNewsFailure,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        this.markRequestCompleted('related');
-      });
-
-    // COMMENTS
-
-    this.actions$
-      .pipe(
-        ofType(
-          CommentsPublicActions.loadCommentsSuccess,
-          CommentsPublicActions.loadCommentsFailure,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        this.markRequestCompleted('comments');
-      });
-  }
-
-  // ============================================================
-  // INIT
-  // ============================================================
-
-  ngOnInit(): void {
-    // SSR: Không đăng ký subscription và không dispatch API.
-    if (!this.isBrowser) {
-      return;
-    }
-
-    // Browser: Đăng ký Actions subscriptions trước.
-    this.initializeSubscriptions();
-
-    // Theo dõi route ID chỉ trên Browser.
-    this.route.paramMap
-      .pipe(
-        map(params => params.get('id')),
-        distinctUntilChanged(),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(id => {
-        this.handleRouteChange(id);
-      });
-  }
-
-  // ============================================================
-  // HANDLE ROUTE CHANGE
-  // ============================================================
-
-  private handleRouteChange(id: string | null): void {
-    if (!this.isBrowser) {
-      return;
-    }
-
-    this.currentNewsIdState.set(id);
-
-    this.routeArticleError.set(null);
-
-    this.localCommentError.set(null);
-    this.localCommentSuccess.set(null);
-
-    this.relatedCurrentPage = 1;
-
-    this.visibleCommentCount = 2;
-
-    this.expandedComments = {};
-    this.expandedReplies = {};
-    this.replyOpen = {};
-    this.replyTexts = {};
-
-    this.resetCompletedRequests();
-
-    // Clear dữ liệu cũ trước khi tải bài viết mới.
-    this.dispatchBrowser(
-      NewsPublicActions.clearPublicNewsDetail(),
-    );
-
-    this.dispatchBrowser(
-      CommentsPublicActions.clearComments(),
-    );
-
-    if (!id) {
-      this.routeArticleError.set(
-        'Không tìm thấy mã bài viết.',
-      );
-
-      this.markAllRequestsCompleted();
-
-      return;
-    }
-
-    this.loadInitialData(id);
-  }
-
-  // ============================================================
-  // LOAD INITIAL DATA
-  // ============================================================
-
-  private loadInitialData(id: string): void {
-    if (!this.isBrowser) {
-      return;
-    }
-
-    // DETAIL
-    this.dispatchBrowser(
-      NewsPublicActions.loadPublicNewsDetail({
-        id,
-      }),
-    );
-
-    // RELATED NEWS
-    this.dispatchBrowser(
-      NewsPublicActions.loadRelatedNews({
-        id,
-        page: 1,
-        limit: this.relatedPageSize,
-      }),
-    );
-
-    // COMMENTS
-    this.dispatchBrowser(
-      CommentsPublicActions.loadComments({
-        newsId: id,
-        sortBy: this.sortBy,
-      }),
-    );
-  }
-
-  // ============================================================
   // COMMENTS
   // ============================================================
 
   get comments(): CommentView[] {
+
     return this.rawComments.map(
       comment => this.mapComment(comment),
     );
   }
 
   get sortedComments(): CommentView[] {
+
     const roots = this.comments.filter(
       comment => comment.parentId === null,
     );
@@ -574,6 +981,7 @@ export class NewsDetail implements OnInit {
   }
 
   get visibleComments(): CommentView[] {
+
     return this.sortedComments.slice(
       0,
       this.visibleCommentCount,
@@ -589,13 +997,16 @@ export class NewsDetail implements OnInit {
   }
 
   get paginatedRelatedArticles(): Article[] {
+
     return this.relatedItems.map(
       item => this.mapRelatedToArticle(item),
     );
   }
 
   get relatedPaginationItems(): Array<number | 'dots'> {
+
     const total = this.relatedTotalPages;
+
     const current = this.relatedCurrentPage;
 
     if (total <= 0) {
@@ -603,6 +1014,7 @@ export class NewsDetail implements OnInit {
     }
 
     if (total <= 6) {
+
       return Array.from(
         { length: total },
         (_, index) => index + 1,
@@ -614,6 +1026,7 @@ export class NewsDetail implements OnInit {
     }
 
     if (current >= total - 2) {
+
       return [
         1,
         2,
@@ -642,7 +1055,9 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   getCategoryUrl(category: string): string {
+
     switch (category.toLowerCase()) {
+
       case 'pc & console':
       case 'pc/console':
         return '/pc-console';
@@ -665,10 +1080,12 @@ export class NewsDetail implements OnInit {
   getAvatarLetter(
     name: string | undefined | null,
   ): string {
+
     return name?.trim()?.charAt(0)?.toUpperCase() || 'A';
   }
 
   getAvatarColor(value: string): string {
+
     let hash = 0;
 
     for (let i = 0; i < value.length; i++) {
@@ -687,6 +1104,7 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   get articleAuthorRole(): string {
+
     if (this.isCurrentUserAuthor()) {
       return 'Tác giả';
     }
@@ -695,6 +1113,7 @@ export class NewsDetail implements OnInit {
   }
 
   isCurrentUserAuthor(): boolean {
+
     if (!this.user || !this.article()?.authorId) {
       return false;
     }
@@ -706,6 +1125,7 @@ export class NewsDetail implements OnInit {
   }
 
   get currentUserRoleLabel(): string {
+
     const role = String(
       (this.user as any)?.role ?? '',
     ).toLowerCase();
@@ -727,6 +1147,7 @@ export class NewsDetail implements OnInit {
   getCommentRoleLabel(
     comment: CommentView,
   ): string | null {
+
     const role = String(
       comment.role ?? '',
     ).toLowerCase();
@@ -743,6 +1164,7 @@ export class NewsDetail implements OnInit {
       this.normalizeId(comment.userId) ===
       this.normalizeId(this.getUserId(this.user))
     ) {
+
       const currentRole = String(
         (this.user as any)?.role ?? '',
       ).toLowerCase();
@@ -771,6 +1193,7 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   private getUserId(user: UserLogin | null): string {
+
     const value = user as any;
 
     return String(
@@ -784,6 +1207,7 @@ export class NewsDetail implements OnInit {
   private normalizeId(
     value: string | number | null | undefined,
   ): string {
+
     return String(value ?? '').trim();
   }
 
@@ -794,6 +1218,7 @@ export class NewsDetail implements OnInit {
   private mapNewsToArticle(
     item: PublicNewsDetail,
   ): Article {
+
     const blocks = [
       ...(item.contentBlocks ?? []),
     ].sort(
@@ -825,26 +1250,39 @@ export class NewsDetail implements OnInit {
     const author = item.author;
 
     return {
+
       id: String(item.id),
+
       title: item.title ?? 'Bài viết',
+
       category: item.category?.name ?? 'Game',
+
       author: author?.username ?? 'GameZone',
+
       authorId:
         author?.id == null
           ? null
           : String(author.id),
+
       date: this.formatArticleDate(item.publishedAt),
+
       readTime: `${Math.max(1, Math.ceil(words / 200))} phút đọc`,
+
       views: String(item.views ?? 0),
+
       image: this.resolveImageUrl(
         item.thumbnail ?? '',
       ),
+
       score:
         item.reviewScore == null
           ? null
           : Number(item.reviewScore),
+
       excerpt: String(item.summary ?? ''),
+
       contentBlocks: blocks,
+
       tags: item.tags ?? [],
     };
   }
@@ -856,24 +1294,38 @@ export class NewsDetail implements OnInit {
   private mapRelatedToArticle(
     item: PublicRelatedNewsItem,
   ): Article {
+
     return {
+
       id: String(item.id),
+
       title: item.title,
+
       category: item.category?.name ?? 'Game',
+
       author: item.author?.username ?? 'GameZone',
+
       authorId:
         item.author?.id == null
           ? null
           : String(item.author.id),
+
       date: this.formatArticleDate(item.publishedAt),
+
       readTime: '',
+
       views: '',
+
       image: this.resolveImageUrl(
         item.thumbnail ?? '',
       ),
+
       score: null,
+
       excerpt: String(item.summary ?? ''),
+
       contentBlocks: [],
+
       tags: item.tags ?? [],
     };
   }
@@ -885,6 +1337,7 @@ export class NewsDetail implements OnInit {
   private mapComment(
     comment: PublicComment,
   ): CommentView {
+
     const role =
       (comment.user as { role?: string } | null)?.role ??
       null;
@@ -895,23 +1348,35 @@ export class NewsDetail implements OnInit {
         : String(comment.parentId);
 
     return {
+
       id: String(comment.id),
+
       userId: String(comment.userId),
+
       name: comment.user?.username ?? 'Người dùng',
+
       content: comment.content ?? '',
+
       time: this.formatRelativeDate(comment.createdAt),
+
       likes: Number(comment.likes ?? 0),
+
       liked: Boolean(comment.liked),
+
       avatarColor: this.getAvatarColor(
         String(comment.userId ?? comment.id),
       ),
+
       parentId,
+
       rootId: String(
         comment.rootId ??
         comment.parentId ??
         comment.id,
       ),
+
       role,
+
       raw: comment,
     };
   }
@@ -921,6 +1386,7 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   resolveImageUrl(value: string): string {
+
     const url = String(value ?? '').trim();
 
     if (!url) {
@@ -934,7 +1400,7 @@ export class NewsDetail implements OnInit {
       return url;
     }
 
-    const apiBase = 'http://localhost:3001';
+    const apiBase = 'http://localhost:3002';
 
     return `${apiBase}/${url.replace(/^\/+/, '')}`;
   }
@@ -946,6 +1412,7 @@ export class NewsDetail implements OnInit {
   private formatArticleDate(
     value: Date | string | null | undefined,
   ): string {
+
     if (!value) {
       return 'Chưa cập nhật';
     }
@@ -966,6 +1433,7 @@ export class NewsDetail implements OnInit {
   private formatRelativeDate(
     value: Date | string,
   ): string {
+
     const date = new Date(value);
 
     if (Number.isNaN(date.getTime())) {
@@ -1005,6 +1473,7 @@ export class NewsDetail implements OnInit {
   private dateValue(
     value: Date | string,
   ): number {
+
     const date = new Date(value).getTime();
 
     return Number.isNaN(date) ? 0 : date;
@@ -1015,6 +1484,7 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   share(type: string): void {
+
     if (!this.isBrowser || !this.article()) {
       return;
     }
@@ -1022,11 +1492,14 @@ export class NewsDetail implements OnInit {
     const url = window.location.href;
 
     if (type === 'Copy') {
+
       navigator.clipboard?.writeText(url);
+
       return;
     }
 
     if (type === 'Twitter') {
+
       window.open(
         `https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(this.article()!.title)}`,
         '_blank',
@@ -1037,6 +1510,7 @@ export class NewsDetail implements OnInit {
     }
 
     if (type === 'Facebook') {
+
       window.open(
         `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
         '_blank',
@@ -1049,37 +1523,32 @@ export class NewsDetail implements OnInit {
   // SORT COMMENTS
   // ============================================================
 
-  setSortBy(
-    value: 'newest' | 'popular',
-  ): void {
-    if (
-      !this.isBrowser ||
-      this.sortBy === value
-    ) {
-      return;
-    }
-
-    this.sortBy = value;
-
-    const newsId = this.currentNewsId();
-
-    if (!newsId) {
-      return;
-    }
-
-    this.dispatchBrowser(
-      CommentsPublicActions.loadComments({
-        newsId,
-        sortBy: value,
-      }),
-    );
+ setSortBy(value: 'newest' | 'popular'): void {
+  if (!this.isBrowser || this.sortBy === value) {
+    return;
   }
 
+  this.sortBy = value;
+
+  const newsId = this.currentNewsId();
+
+  if (!newsId) {
+    return;
+  }
+
+  this.dispatch(
+    CommentsPublicActions.sortComments({
+      newsId,
+      sortBy: value,
+    }),
+  );
+}
   // ============================================================
   // SHOW / COLLAPSE COMMENTS
   // ============================================================
 
   showMoreComments(): void {
+
     if (
       this.visibleCommentCount <
       this.sortedComments.length
@@ -1097,6 +1566,7 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   getReplies(rootId: string): CommentView[] {
+
     return this.comments
       .filter(
         comment =>
@@ -1113,6 +1583,7 @@ export class NewsDetail implements OnInit {
   getDirectReplies(
     parentId: string,
   ): CommentView[] {
+
     return this.comments
       .filter(
         comment => comment.parentId === parentId,
@@ -1127,6 +1598,7 @@ export class NewsDetail implements OnInit {
   findComment(
     id: string,
   ): CommentView | undefined {
+
     return this.comments.find(
       comment => comment.id === id,
     );
@@ -1137,6 +1609,7 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   submitComment(): void {
+
     if (!this.isBrowser) {
       return;
     }
@@ -1147,6 +1620,7 @@ export class NewsDetail implements OnInit {
     }
 
     const content = this.newComment.trim();
+
     const newsId = this.currentNewsId();
 
     if (
@@ -1158,9 +1632,10 @@ export class NewsDetail implements OnInit {
     }
 
     this.localCommentError.set(null);
+
     this.localCommentSuccess.set(null);
 
-    this.dispatchBrowser(
+    this.dispatch(
       CommentsPublicActions.createComment({
         newsId,
         dto: {
@@ -1177,6 +1652,7 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   likeComment(id: string): void {
+
     if (!this.isBrowser) {
       return;
     }
@@ -1192,7 +1668,7 @@ export class NewsDetail implements OnInit {
       return;
     }
 
-    this.dispatchBrowser(
+    this.dispatch(
       CommentsPublicActions.toggleCommentLike({
         newsId,
         commentId: id,
@@ -1206,6 +1682,7 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   toggleReply(id: string): void {
+
     if (!this.isBrowser) {
       return;
     }
@@ -1223,6 +1700,7 @@ export class NewsDetail implements OnInit {
   // ============================================================
 
   submitReply(parent: CommentView): void {
+
     if (!this.isBrowser) {
       return;
     }
@@ -1233,6 +1711,7 @@ export class NewsDetail implements OnInit {
     }
 
     const content = this.replyTexts[parent.id]?.trim();
+
     const newsId = this.currentNewsId();
 
     if (
@@ -1244,9 +1723,10 @@ export class NewsDetail implements OnInit {
     }
 
     this.localCommentError.set(null);
+
     this.localCommentSuccess.set(null);
 
-    this.dispatchBrowser(
+    this.dispatch(
       CommentsPublicActions.createComment({
         newsId,
         dto: {
@@ -1257,24 +1737,29 @@ export class NewsDetail implements OnInit {
     );
 
     this.replyTexts[parent.id] = '';
+
     this.replyOpen[parent.id] = false;
+
     this.expandedReplies[parent.rootId] = true;
   }
 
   // ============================================================
-  // LOGIN
+  // LOGIN - NATIVE FULL PAGE NAVIGATION
   // ============================================================
 
   goToLogin(): void {
+
     if (!this.isBrowser) {
       return;
     }
 
-    this.router.navigate(['/login'], {
-      queryParams: {
-        returnUrl: this.router.url,
-      },
-    });
+    const returnUrl =
+      window.location.pathname +
+      window.location.search +
+      window.location.hash;
+
+    window.location.href =
+      `/login?returnUrl=${encodeURIComponent(returnUrl)}`;
   }
 
   // ============================================================
@@ -1284,6 +1769,7 @@ export class NewsDetail implements OnInit {
   shouldShowReplyMention(
     comment: CommentView,
   ): boolean {
+
     return (
       comment.parentId !== null &&
       comment.parentId !== comment.rootId
@@ -1293,6 +1779,7 @@ export class NewsDetail implements OnInit {
   getParentName(
     comment: CommentView,
   ): string {
+
     if (!comment.parentId) {
       return '';
     }
@@ -1309,6 +1796,7 @@ export class NewsDetail implements OnInit {
   isLongComment(
     comment: CommentView,
   ): boolean {
+
     return (
       comment.content.length >
       this.COMMENT_PREVIEW_LENGTH
@@ -1318,6 +1806,7 @@ export class NewsDetail implements OnInit {
   getVisibleCommentContent(
     comment: CommentView,
   ): string {
+
     if (
       !this.isLongComment(comment) ||
       this.expandedComments[comment.id]
@@ -1331,6 +1820,7 @@ export class NewsDetail implements OnInit {
   }
 
   toggleCommentContent(id: string): void {
+
     this.expandedComments[id] =
       !this.expandedComments[id];
   }
@@ -1342,6 +1832,7 @@ export class NewsDetail implements OnInit {
   countReplies(
     comment: CommentView,
   ): number {
+
     return this.comments.filter(
       item =>
         item.rootId === comment.rootId &&
@@ -1352,6 +1843,7 @@ export class NewsDetail implements OnInit {
   shouldCollapseReplies(
     comment: CommentView,
   ): boolean {
+
     return (
       this.countReplies(comment) >=
       this.COLLAPSED_THREAD_SIZE
@@ -1361,6 +1853,7 @@ export class NewsDetail implements OnInit {
   shouldShowReplies(
     comment: CommentView,
   ): boolean {
+
     return (
       !this.shouldCollapseReplies(comment) ||
       Boolean(this.expandedReplies[comment.rootId])
@@ -1368,6 +1861,7 @@ export class NewsDetail implements OnInit {
   }
 
   toggleReplies(rootId: string): void {
+
     this.expandedReplies[rootId] =
       !this.expandedReplies[rootId];
   }
@@ -1381,6 +1875,7 @@ export class NewsDetail implements OnInit {
   }
 
   goToRelatedPage(page: number): void {
+
     if (
       !this.isBrowser ||
       page < 1 ||
@@ -1393,7 +1888,7 @@ export class NewsDetail implements OnInit {
 
     this.relatedCurrentPage = page;
 
-    this.dispatchBrowser(
+    this.dispatch(
       NewsPublicActions.loadRelatedNews({
         id: this.currentNewsId()!,
         page,
@@ -1408,12 +1903,14 @@ export class NewsDetail implements OnInit {
   }
 
   previousRelatedPage(): void {
+
     this.goToRelatedPage(
       this.relatedCurrentPage - 1,
     );
   }
 
   nextRelatedPage(): void {
+
     this.goToRelatedPage(
       this.relatedCurrentPage + 1,
     );

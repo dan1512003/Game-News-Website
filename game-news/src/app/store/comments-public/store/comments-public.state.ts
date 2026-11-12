@@ -1,6 +1,5 @@
-
-
 import { ApiErrorResponse } from '../../../shared/models/auth/auth.model';
+
 import { PublicComment } from '../models/comments-public.model';
 
 export interface CommentsPublicState {
@@ -9,6 +8,7 @@ export interface CommentsPublicState {
 
   loading: boolean;
   submitting: boolean;
+   sorting: boolean;
   likingCommentId: string | null;
 
   error: ApiErrorResponse | null;
@@ -20,6 +20,7 @@ export const initialCommentsPublicState: CommentsPublicState = {
   comments: [],
 
   loading: false,
+    sorting: false,
   submitting: false,
   likingCommentId: null,
 

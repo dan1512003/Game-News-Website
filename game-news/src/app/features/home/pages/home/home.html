@@ -1,3 +1,4 @@
+
 @if (pageLoading()) {
   <div
     class="full-page-state"
@@ -32,7 +33,7 @@
       <div class="hero-grid">
         <a
           class="hero-main"
-          [routerLink]="['/bai-viet', article.newsId]"
+          [attr.href]="getArticleUrl(article.newsId)"
         >
           <div class="hero-image">
             <img
@@ -76,7 +77,7 @@
           ) {
             <a
               class="secondary-card"
-              [routerLink]="['/bai-viet', featured.newsId]"
+              [attr.href]="getArticleUrl(featured.newsId)"
             >
               <div class="secondary-image">
                 <img
@@ -123,7 +124,7 @@
           @for (article of news(); track article.newsId) {
             <a
               class="news-card"
-              [routerLink]="['/bai-viet', article.newsId]"
+              [attr.href]="getArticleUrl(article.newsId)"
             >
               <div class="news-image">
                 <img
@@ -269,7 +270,7 @@
               ) {
                 <a
                   class="trending-item"
-                  [routerLink]="['/bai-viet', article.newsId]"
+                  [attr.href]="getArticleUrl(article.newsId)"
                 >
                   <div class="trending-number">
                     {{ index + 1 }}

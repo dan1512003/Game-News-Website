@@ -1,7 +1,4 @@
-
 import { createAction, props } from '@ngrx/store';
-
-
 
 import {
   CommentSort,
@@ -10,9 +7,13 @@ import {
   PublicComment,
   ToggleCommentLikeResponse,
 } from '../models/comments-public.model';
+
 import { ApiErrorResponse } from '../../../shared/models/auth/auth.model';
 
-// Load comments
+// =====================================================
+// LOAD COMMENTS
+// =====================================================
+
 export const loadComments = createAction(
   '[Comments Public] Load',
   props<{ newsId: string; sortBy?: CommentSort }>(),
@@ -31,7 +32,10 @@ export const loadCommentsFailure = createAction(
   props<{ error: ApiErrorResponse }>(),
 );
 
-// Create comment
+// =====================================================
+// CREATE COMMENT
+// =====================================================
+
 export const createComment = createAction(
   '[Comments Public] Create',
   props<{
@@ -52,8 +56,25 @@ export const createCommentFailure = createAction(
   '[Comments Public] Create Failure',
   props<{ error: ApiErrorResponse }>(),
 );
+// Sắp xếp bình luận
+export const sortComments = createAction(
+  '[Comments Public] Sort',
+  props<{ newsId: string; sortBy: CommentSort }>(),
+);
 
-// Toggle like
+export const sortCommentsSuccess = createAction(
+  '[Comments Public] Sort Success',
+  props<{ newsId: string; comments: PublicComment[] }>(),
+);
+
+export const sortCommentsFailure = createAction(
+  '[Comments Public] Sort Failure',
+  props<{ error: ApiErrorResponse }>(),
+);
+// =====================================================
+// TOGGLE LIKE
+// =====================================================
+
 export const toggleCommentLike = createAction(
   '[Comments Public] Toggle Like',
   props<{
@@ -76,7 +97,26 @@ export const toggleCommentLikeFailure = createAction(
   props<{ error: ApiErrorResponse }>(),
 );
 
-// Clear
+// =====================================================
+// SSR HYDRATION
+// =====================================================
+
+/**
+ * Khôi phục bình luận SSR vào NgRx Store trên trình duyệt.
+ * Không gọi API.
+ */
+export const hydratePublicComments = createAction(
+  '[Comments Public] Hydrate',
+  props<{
+    newsId: string;
+    comments: PublicComment[];
+    error: ApiErrorResponse | null;
+  }>(),
+);
+// =====================================================
+// CLEAR
+// =====================================================
+
 export const clearComments = createAction(
   '[Comments Public] Clear',
 );

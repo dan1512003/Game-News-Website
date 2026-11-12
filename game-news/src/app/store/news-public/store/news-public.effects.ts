@@ -15,6 +15,7 @@ import {
   mergeMap,
   of,
   switchMap,
+  tap,
 } from 'rxjs';
 
 
@@ -93,29 +94,63 @@ function toApiError(error: unknown): ApiErrorResponse {
 export class NewsPublicEffects {
   private readonly actions$ = inject(Actions);
   private readonly service = inject(NewsPublicService);
+// ===== Load listing =====
+loadListing$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(NewsPublicActions.loadPublicListing),
 
-  // ===== Load listing =====
-  loadListing$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(NewsPublicActions.loadPublicListing),
-      mergeMap(({ query }) =>
-        this.service.getPublicListing(query).pipe(
-          map((response) =>
-            NewsPublicActions.loadPublicListingSuccess({
-              response,
+    tap(({ query }) => {
+      console.log('========== LOAD PUBLIC LISTING ==========');
+      console.log('[1] ACTION RECEIVED');
+      console.log('[2] QUERY:', query);
+      console.log('[3] CATEGORY:', query.category);
+      console.log('[4] PAGE:', query.page);
+      console.log('[5] LIMIT:', query.limit);
+      console.log('[6] PAGE TYPE:', query.pageType);
+      console.log('[7] MIN SCORE:', query.minScore);
+    }),
+
+    mergeMap(({ query }) => {
+      console.log('[8] CALLING API:', this.service.getPublicListing.name);
+
+      return this.service.getPublicListing(query).pipe(
+        tap((response) => {
+          console.log('[9] API SUCCESS');
+          console.log('[10] RESPONSE:', response);
+          console.log('[11] ITEMS:', response.items);
+          console.log('[12] TOTAL:', response.total);
+          console.log('[13] RETURNED:', response.items?.length);
+        }),
+
+        map((response) => {
+          console.log('[14] DISPATCH LOAD PUBLIC LISTING SUCCESS');
+
+          return NewsPublicActions.loadPublicListingSuccess({
+            response,
+          });
+        }),
+
+        catchError((error: unknown) => {
+          console.error('========== LOAD PUBLIC LISTING ERROR ==========');
+          console.error('[ERROR]:', error);
+
+          console.error('[STATUS]:', (error as any)?.status);
+          console.error('[MESSAGE]:', (error as any)?.message);
+          console.error('[ERROR BODY]:', (error as any)?.error);
+          console.error('[URL]:', (error as any)?.url);
+
+          console.error('[15] DISPATCH LOAD PUBLIC LISTING FAILURE');
+
+          return of(
+            NewsPublicActions.loadPublicListingFailure({
+              error: toApiError(error),
             }),
-          ),
-          catchError((error: unknown) =>
-            of(
-              NewsPublicActions.loadPublicListingFailure({
-                error: toApiError(error),
-              }),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
+          );
+        }),
+      );
+    }),
+  ),
+);
 
   // ===== Search =====
   search$ = createEffect(() =>

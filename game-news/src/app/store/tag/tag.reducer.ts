@@ -76,20 +76,12 @@ export const tagReducer = createReducer(
     successMessage: null,
   })),
 
-  on(TagActions.createTagSuccess, (state, { tag }) => ({
-    ...state,
-    tags: [
-      tag,
-      ...state.tags.filter((item) => item.tag_id !== tag.tag_id),
-    ],
-    options: [
-      { tag_id: tag.tag_id, name: tag.name },
-      ...state.options.filter((item) => item.tag_id !== tag.tag_id),
-    ],
-    submitting: false,
-    error: null,
-    successMessage: 'Tạo thẻ thành công',
-  })),
+on(TagActions.createTagSuccess, (state) => ({
+  ...state,
+  submitting: false,
+  error: null,
+  successMessage: 'Tạo thẻ thành công',
+})),
 
   on(TagActions.createTagFailure, (state, { error }) => ({
     ...state,
@@ -105,24 +97,12 @@ export const tagReducer = createReducer(
     successMessage: null,
   })),
 
-  on(TagActions.updateTagSuccess, (state, { tag }) => ({
-    ...state,
-    tags: state.tags.map((item) =>
-      item.tag_id === tag.tag_id ? tag : item,
-    ),
-    options: state.options.map((item) =>
-      item.tag_id === tag.tag_id
-        ? { tag_id: tag.tag_id, name: tag.name }
-        : item,
-    ),
-    selectedTag:
-      state.selectedTag?.tag_id === tag.tag_id
-        ? tag
-        : state.selectedTag,
-    submitting: false,
-    error: null,
-    successMessage: 'Cập nhật thẻ thành công',
-  })),
+on(TagActions.updateTagSuccess, (state) => ({
+  ...state,
+  submitting: false,
+  error: null,
+  successMessage: 'Cập nhật thẻ thành công',
+})),
 
   on(TagActions.updateTagFailure, (state, { error }) => ({
     ...state,
@@ -138,22 +118,12 @@ export const tagReducer = createReducer(
     successMessage: null,
   })),
 
-  on(TagActions.deleteTagSuccess, (state, { response }) => ({
-    ...state,
-    tags: state.tags.filter(
-      (tag) => tag.tag_id !== response.tag_id,
-    ),
-    options: state.options.filter(
-      (tag) => tag.tag_id !== response.tag_id,
-    ),
-    selectedTag:
-      state.selectedTag?.tag_id === response.tag_id
-        ? null
-        : state.selectedTag,
-    deleting: false,
-    error: null,
-    successMessage: response.message,
-  })),
+on(TagActions.deleteTagSuccess, (state, { response }) => ({
+  ...state,
+  deleting: false,
+  error: null,
+  successMessage: response.message,
+})),
 
   on(TagActions.deleteTagFailure, (state, { error }) => ({
     ...state,

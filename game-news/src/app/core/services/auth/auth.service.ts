@@ -1,6 +1,7 @@
 
 import {
   Injectable,
+  inject,
 } from '@angular/core';
 
 import {
@@ -9,17 +10,17 @@ import {
 
 import {
   Observable,
-  shareReplay,
-  finalize,
 } from 'rxjs';
 
 import {
   LoginRequest,
   LoginResponse,
+
   LogoutResponse,
+
   RegisterRequest,
   RegisterResponse,
-  RefreshResponse,
+
   GetMeResponse,
 
   UpdateUsernameRequest,
@@ -27,7 +28,6 @@ import {
 
   ChangePasswordRequest,
   ChangePasswordResponse,
-
 
   RequestPasswordResetRequest,
   RequestPasswordResetResponse,
@@ -39,37 +39,39 @@ import {
   ResetPasswordResponse,
 } from '../../../shared/models/auth/auth.model';
 
+// =====================================================
+// AUTH SERVICE
+// =====================================================
 
 @Injectable({
   providedIn: 'root',
 })
 export class AuthService {
 
-  private readonly API_URL =
-    'http://localhost:3001/auth';
+  private readonly http =
+    inject(HttpClient);
 
-  // ========================================
-  // SHARED REFRESH REQUEST
-  // ========================================
+  // =====================================================
+  // BFF URL
+  // =====================================================
 
-  private refreshRequest$: Observable<RefreshResponse> | null = null;
+  private readonly AUTH_URL =
+    'http://localhost:3001/bff/auth';
 
+  private readonly ACCOUNT_URL =
+    'http://localhost:3001/bff/account';
 
-  constructor(
-    private readonly http: HttpClient,
-  ) {}
-
-
-  // ========================================
+  // =====================================================
   // LOGIN
-  // ========================================
+  // POST /bff/auth/login
+  // =====================================================
 
   login(
     data: LoginRequest,
   ): Observable<LoginResponse> {
 
     return this.http.post<LoginResponse>(
-      `${this.API_URL}/login`,
+      `${this.AUTH_URL}/login`,
       data,
       {
         withCredentials: true,
@@ -77,79 +79,33 @@ export class AuthService {
     );
   }
 
-
-  // ========================================
+  // =====================================================
   // REGISTER
-  // ========================================
+  // POST /bff/auth/register
+  // =====================================================
 
   register(
     data: RegisterRequest,
   ): Observable<RegisterResponse> {
 
     return this.http.post<RegisterResponse>(
-      `${this.API_URL}/register`,
+      `${this.AUTH_URL}/register`,
       data,
-    );
-  }
-
-
-  // ========================================
-  // REFRESH
-  // ========================================
-
-  refresh(): Observable<RefreshResponse> {
-
-    return this.http.post<RefreshResponse>(
-      `${this.API_URL}/refresh`,
-      {},
       {
         withCredentials: true,
       },
     );
   }
 
-
-  // ========================================
-  // REFRESH ONCE
-  // SHARE ONE HTTP REQUEST
-  // ========================================
-
-  refreshOnce(): Observable<RefreshResponse> {
-
-    if (!this.refreshRequest$) {
-
-      const shared$ = this.refresh().pipe(
-
-        finalize(() => {
-
-          if (this.refreshRequest$ === shared$) {
-            this.refreshRequest$ = null;
-          }
-
-        }),
-
-        shareReplay({
-          bufferSize: 1,
-          refCount: false,
-        }),
-
-      );
-
-      this.refreshRequest$ = shared$;
-    }
-
-    return this.refreshRequest$;
-  }
-
-
-  // ========================================
+  // =====================================================
   // LOGOUT
-  // ========================================
+  // POST /bff/auth/logout
+  // =====================================================
 
   logout(): Observable<LogoutResponse> {
 
     return this.http.post<LogoutResponse>(
-      `${this.API_URL}/logout`,
+      `${this.AUTH_URL}/logout`,
       {},
       {
         withCredentials: true,
@@ -157,31 +113,32 @@ export class AuthService {
     );
   }
 
-
-  // ========================================
-  // GET CURRENT USER
-  // GET /auth/me
-  // ========================================
+  // =====================================================
+  // GET CURRENT SESSION
+  // GET /bff/auth/session
+  // =====================================================
 
   getMe(): Observable<GetMeResponse> {
 
     return this.http.get<GetMeResponse>(
-      `${this.API_URL}/me`,
+      `${this.AUTH_URL}/session`,
+      {
+        withCredentials: true,
+      },
     );
   }
 
-
-  // ========================================
+  // =====================================================
   // UPDATE USERNAME
-  // PATCH /auth/username
-  // ========================================
+  // PATCH /bff/account/username
+  // =====================================================
 
   updateUsername(
     data: UpdateUsernameRequest,
   ): Observable<UpdateUsernameResponse> {
 
     return this.http.patch<UpdateUsernameResponse>(
-      `${this.API_URL}/username`,
+      `${this.ACCOUNT_URL}/username`,
       data,
       {
         withCredentials: true,
@@ -189,18 +146,17 @@ export class AuthService {
     );
   }
 
-
-  // ========================================
+  // =====================================================
   // CHANGE PASSWORD
-  // PATCH /auth/password
-  // ========================================
+  // PATCH /bff/account/password
+  // =====================================================
 
   changePassword(
     data: ChangePasswordRequest,
   ): Observable<ChangePasswordResponse> {
 
     return this.http.patch<ChangePasswordResponse>(
-      `${this.API_URL}/password`,
+      `${this.ACCOUNT_URL}/password`,
       data,
       {
         withCredentials: true,
@@ -208,35 +164,17 @@ export class AuthService {
     );
   }
 
-
-
-  // ========================================
+  // =====================================================
   // REQUEST PASSWORD RESET
-  // POST /auth/password-reset/request
-  // ========================================
+  // POST /bff/auth/password-reset/request
+  // =====================================================
 
   requestPasswordReset(
     data: RequestPasswordResetRequest,
   ): Observable<RequestPasswordResetResponse> {
 
     return this.http.post<RequestPasswordResetResponse>(
-      `${this.API_URL}/password-reset/request`,
-      data,
-    );
-  }
-
-
-  // ========================================
-  // VERIFY PASSWORD RESET OTP
-  // POST /auth/password-reset/verify
-  // ========================================
-
-  verifyPasswordResetOtp(
-    data: VerifyPasswordResetOtpRequest,
-  ): Observable<VerifyPasswordResetOtpResponse> {
-
-    return this.http.post<VerifyPasswordResetOtpResponse>(
-      `${this.API_URL}/password-reset/verify`,
+      `${this.AUTH_URL}/password-reset/request`,
       data,
       {
         withCredentials: true,
@@ -244,18 +182,35 @@ export class AuthService {
     );
   }
 
+  // =====================================================
+  // VERIFY PASSWORD RESET OTP
+  // POST /bff/auth/password-reset/verify
+  // =====================================================
 
-  // ========================================
+  verifyPasswordResetOtp(
+    data: VerifyPasswordResetOtpRequest,
+  ): Observable<VerifyPasswordResetOtpResponse> {
+
+    return this.http.post<VerifyPasswordResetOtpResponse>(
+      `${this.AUTH_URL}/password-reset/verify`,
+      data,
+      {
+        withCredentials: true,
+      },
+    );
+  }
+
+  // =====================================================
   // RESET PASSWORD
-  // POST /auth/password-reset/reset
-  // ========================================
+  // POST /bff/auth/password-reset/reset
+  // =====================================================
 
   resetPassword(
     data: ResetPasswordRequest,
   ): Observable<ResetPasswordResponse> {
 
     return this.http.post<ResetPasswordResponse>(
-      `${this.API_URL}/password-reset/reset`,
+      `${this.AUTH_URL}/password-reset/reset`,
       data,
       {
         withCredentials: true,

@@ -1,5 +1,3 @@
-
-
 @if (pageLoading() || (!article() && !articleError)) {
   <main
     class="article-page-state article-loading-state"
@@ -13,8 +11,6 @@
     <p>Vui lòng chờ trong giây lát...</p>
   </main>
 }
-
-
 
 @else if (pageError(); as error) {
   <main
@@ -33,14 +29,8 @@
     <h2>Không thể tải bài viết</h2>
 
     <p>{{ error.message }}</p>
-
-    <a routerLink="/" class="article-state-home">
-      Về Trang Chủ
-    </a>
   </main>
 }
-
-
 
 @else if (article(); as article) {
   <main class="article-page">
@@ -48,11 +38,11 @@
     <!-- BREADCRUMB -->
 
     <nav class="breadcrumb">
-      <a routerLink="/">Trang chủ</a>
+      <a href="/">Trang chủ</a>
 
       <span>/</span>
 
-      <a [routerLink]="getCategoryUrl(article.category)">
+      <a [attr.href]="getCategoryUrl(article.category)">
         {{ article.category }}
       </a>
 
@@ -65,9 +55,7 @@
 
     <div class="article-layout">
 
-      <!-- =====================================================
-           ARTICLE MAIN
-      ====================================================== -->
+      <!-- ARTICLE MAIN -->
 
       <article class="article-main">
 
@@ -185,18 +173,16 @@
             [alt]="article.title"
           >
 
-          @if (article.score !== null && article.score !== undefined) {
+          <!-- @if (article.score !== null && article.score !== undefined) {
             <div class="score">
               <strong>{{ article.score }}</strong>
               <span>/10</span>
             </div>
-          }
+          } -->
 
         </div>
 
-        <!-- =====================================================
-             ARTICLE CONTENT
-        ====================================================== -->
+        <!-- ARTICLE CONTENT -->
 
         <div class="article-content">
 
@@ -305,9 +291,9 @@
 
             <div class="author-box-title">
 
-              <strong>
-                {{ article.author }}
-              </strong>
+             <strong>
+  {{ isCurrentUserAuthor() ? 'Bạn' : article.author }}
+</strong>
 
               <span>
                 {{ articleAuthorRole }}
@@ -331,9 +317,7 @@
 
         </div>
 
-        <!-- =====================================================
-             COMMENTS
-        ====================================================== -->
+        <!-- COMMENTS -->
 
         <section
           id="comments"
@@ -356,25 +340,27 @@
 
             <div class="comments-line"></div>
 
-            <div class="sort-buttons">
+           @if (comments.length > 0) {
+  <div class="sort-buttons">
 
-              <button
-                type="button"
-                [class.active]="sortBy === 'newest'"
-                (click)="setSortBy('newest')"
-              >
-                Mới nhất
-              </button>
+    <button
+      type="button"
+      [class.active]="sortBy === 'newest'"
+      (click)="setSortBy('newest')"
+    >
+      Mới nhất
+    </button>
 
-              <button
-                type="button"
-                [class.active]="sortBy === 'popular'"
-                (click)="setSortBy('popular')"
-              >
-                Nổi bật
-              </button>
+    <button
+      type="button"
+      [class.active]="sortBy === 'popular'"
+      (click)="setSortBy('popular')"
+    >
+      Nổi bật
+    </button>
 
-            </div>
+  </div>
+}
 
           </div>
 
@@ -392,9 +378,6 @@
 
                 Đang bình luận với tư cách
 
-                <strong>
-                  {{ user.username }}
-                </strong>
 
                 <span class="comment-role-label">
                   {{ currentUserRoleLabel }}
@@ -414,11 +397,11 @@
                 </p>
               }
 
-              @if (commentSuccessMessage) {
+              <!-- @if (commentSuccessMessage) {
                 <p class="comment-feedback comment-feedback-success">
                   {{ commentSuccessMessage }}
                 </p>
-              }
+              } -->
 
               <div class="form-footer">
 
@@ -500,9 +483,9 @@
 
                     <div class="comment-name-row">
 
-                      <strong>
-                        {{ comment.name }}
-                      </strong>
+                     <strong>
+  {{ getCommentDisplayName(comment) }}
+</strong>
 
                       @if (getCommentRoleLabel(comment); as roleLabel) {
 
@@ -651,9 +634,9 @@
 
                           <div class="comment-name-row">
 
-                            <strong>
-                              {{ reply.name }}
-                            </strong>
+                         <strong>
+  {{ getCommentDisplayName(reply) }}
+</strong>
 
                             @if (getCommentRoleLabel(reply); as roleLabel) {
 
@@ -828,9 +811,7 @@
 
       </article>
 
-      <!-- =====================================================
-           SIDEBAR
-      ====================================================== -->
+      <!-- SIDEBAR -->
 
       @if (paginatedRelatedArticles.length > 0) {
 
@@ -851,7 +832,7 @@
 
                   <a
                     class="related-item"
-                    [routerLink]="['/bai-viet', item.id]"
+                    [attr.href]="'/bai-viet/' + item.id"
                   >
 
                     <div class="related-image">
@@ -966,8 +947,6 @@
   </main>
 }
 
-
-
 @else {
   <main class="article-page-state article-not-found">
 
@@ -981,7 +960,7 @@
       {{ articleError || 'Bài viết không tồn tại hoặc đã bị xóa.' }}
     </p>
 
-    <a routerLink="/" class="article-state-home">
+    <a href="/" class="article-state-home">
       Về Trang Chủ
     </a>
 

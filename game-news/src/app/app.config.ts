@@ -39,7 +39,7 @@ import { commentReducer } from './store/comment/comment.reducer';
 import { CommentEffects } from './store/comment/comment.effects';
 
 // Interceptors and initializers
-import { authInterceptor } from './core/interceptors/auth.interceptor';
+// import { authInterceptor } from './core/interceptors/auth.interceptor';
 import { authInitializer } from './core/initializers/auth.initializer';
 import { NewsPublicEffects } from './store/news-public/store/news-public.effects';
 import { CommentsPublicEffects } from './store/comments-public/store/comments-public.effects';
@@ -62,9 +62,9 @@ export const appConfig: ApplicationConfig = {
 
     // HTTP
     provideHttpClient(
-      withInterceptors([
-        authInterceptor,
-      ]),
+      // withInterceptors([
+      //   authInterceptor,
+      // ]),
     ),
 
     // NgRx Store

@@ -25,7 +25,7 @@ import { ApiErrorResponse } from '../../shared/models/auth/auth.model';
 // Chuyển lỗi API thành ApiErrorResponse
 function toApiError(error: unknown): ApiErrorResponse {
   if (error instanceof HttpErrorResponse) {
-    // Backend tắt hoặc không thể kết nối
+   
     if (error.status === 0) {
       return {
         statusCode: 0,
@@ -91,7 +91,7 @@ loadTagOptions$ = createEffect(() =>
     switchMap(() =>
       this.tagService.getOptions().pipe(
         // Delay kết quả API 5 giây để test loading
-        delay(5000),
+        // delay(5000),
 
         map((options) =>
           TagActions.loadTagOptionsSuccess({ options }),
@@ -117,7 +117,7 @@ loadTags$ = createEffect(() =>
     switchMap(({ query }) =>
       this.tagService.getAll(query).pipe(
     
-        delay(5000),
+        // delay(5000),
 
         map((response) =>
           TagActions.loadTagsSuccess({ response }),

@@ -206,4 +206,33 @@ export const newsPublicReducer = createReducer(
     relatedLoading: false,
     relatedError: null,
   })),
+
+ 
+// SSR HYDRATION
+// =====================================================
+
+on(
+  Actions.hydratePublicNewsDetail,
+  (
+    state,
+    {
+      item,
+      related,
+      detailError,
+      relatedError,
+    },
+  ) => ({
+    ...state,
+
+    selectedNews: item,
+    detailLoading: false,
+    detailError,
+
+    related,
+    relatedLoading: false,
+    relatedError,
+
+    error: detailError ?? relatedError,
+  }),
+),
 );

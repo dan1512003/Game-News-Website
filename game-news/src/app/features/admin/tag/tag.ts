@@ -1,3 +1,4 @@
+
 import {
   Component,
   inject,
@@ -6,14 +7,35 @@ import {
   computed,
   signal,
   PLATFORM_ID,
+  TransferState,
+  makeStateKey,
+  PendingTasks,
+  afterNextRender,
 } from '@angular/core';
 
-import { isPlatformBrowser } from '@angular/common';
+import {
+  isPlatformBrowser,
+} from '@angular/common';
+
+import {
+  ActivatedRoute,
+} from '@angular/router';
 
 import { FormsModule } from '@angular/forms';
-import { Store } from '@ngrx/store';
-import { Actions, ofType } from '@ngrx/effects';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import {
+  Store,
+  Action,
+} from '@ngrx/store';
+
+import {
+  Actions,
+  ofType,
+} from '@ngrx/effects';
+
+import {
+  takeUntilDestroyed,
+} from '@angular/core/rxjs-interop';
 
 import type { AppState } from '../../../app.state';
 
@@ -27,12 +49,18 @@ import {
   loadTags,
   loadTagsSuccess,
   loadTagsFailure,
+
   createTag,
   createTagSuccess,
+
   updateTag,
   updateTagSuccess,
+  updateTagFailure,
+
   deleteTag,
   deleteTagSuccess,
+  deleteTagFailure,
+
   clearTagMessages,
 } from '../../../store/tag/tag.actions';
 
@@ -45,6 +73,31 @@ import {
   toApiPageError,
 } from '../../../shared/utils/api-error.util';
 
+// ==========================================================
+// TRANSFER STATE
+// ==========================================================
+
+type TagLoadResponse =
+  ReturnType<typeof loadTagsSuccess>['response'];
+
+type TagLoadError =
+  ReturnType<typeof loadTagsFailure>['error'];
+
+interface TagPageTransfer {
+  response: TagLoadResponse | null;
+  error: TagLoadError | null;
+  loaded: boolean;
+}
+
+const TAG_PAGE_TRANSFER_KEY =
+  makeStateKey<TagPageTransfer>(
+    'GAMEZONE_TAG_PAGE_TRANSFER',
+  );
+
+// ==========================================================
+// COMPONENT
+// ==========================================================
+
 @Component({
   selector: 'app-tag',
   standalone: true,
@@ -54,16 +107,175 @@ import {
 })
 export class Tag implements OnInit {
   private readonly store = inject(Store<AppState>);
+
   private readonly actions$ = inject(Actions);
+
   private readonly destroyRef = inject(DestroyRef);
-  private readonly platformId = inject(PLATFORM_ID);
+
+  private readonly transferState = inject(TransferState);
+
+  private readonly pendingTasks = inject(PendingTasks);
+
+  private readonly route = inject(ActivatedRoute);
 
   // ==========================================================
   // PLATFORM
   // ==========================================================
 
-  private get isBrowser(): boolean {
-    return isPlatformBrowser(this.platformId);
+  private readonly platformId = inject(PLATFORM_ID);
+
+  private readonly isBrowser = isPlatformBrowser(
+    this.platformId,
+  );
+
+  // ==========================================================
+  // DOCUMENT REFRESH STATE
+  // ==========================================================
+
+  /**
+   * Chỉ bật khi CRUD thành công và chuẩn bị
+   * chuyển sang document mới.
+   */
+  readonly refreshingAfterMutation = signal(false);
+
+  // ==========================================================
+  // SUCCESS MESSAGE STORAGE
+  // ==========================================================
+
+  private readonly SUCCESS_STORAGE_KEY =
+    'GAMEZONE_TAG_SUCCESS_MESSAGE';
+
+
+  readonly flashSuccessMessage = signal<string | null>(
+    null,
+  );
+  private successMessageTimeout: number | null = null;
+
+
+  readonly displayedSuccessMessage = computed(
+    () => this.flashSuccessMessage(),
+  );
+
+  constructor() {
+    if (this.isBrowser) {
+      afterNextRender(() => {
+        this.restoreFlashSuccessMessage();
+      });
+    }
+
+    this.destroyRef.onDestroy(() => {
+      this.clearSuccessMessageTimeout();
+    });
+  }
+
+  // ==========================================================
+  // SUCCESS MESSAGE TIMER
+  // ==========================================================
+
+  private clearSuccessMessageTimeout(): void {
+    if (
+      !this.isBrowser ||
+      this.successMessageTimeout === null
+    ) {
+      return;
+    }
+
+    window.clearTimeout(
+      this.successMessageTimeout,
+    );
+
+    this.successMessageTimeout = null;
+  }
+
+  /**
+   * Hiển thị thông báo và tự ẩn sau 5 giây.
+   */
+  private showFlashSuccessMessage(
+    message: string,
+  ): void {
+    if (
+      !this.isBrowser ||
+      !message.trim()
+    ) {
+      return;
+    }
+
+    this.clearSuccessMessageTimeout();
+
+    this.flashSuccessMessage.set(message);
+
+    this.successMessageTimeout = window.setTimeout(
+      () => {
+        this.flashSuccessMessage.set(null);
+
+        this.successMessageTimeout = null;
+      },
+      5000,
+    );
+  }
+
+  // ==========================================================
+  // RESTORE SUCCESS MESSAGE
+  // ==========================================================
+
+  private restoreFlashSuccessMessage(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    try {
+      const message = sessionStorage.getItem(
+        this.SUCCESS_STORAGE_KEY,
+      );
+
+      if (!message) {
+        return;
+      }
+
+      sessionStorage.removeItem(
+        this.SUCCESS_STORAGE_KEY,
+      );
+
+      this.showFlashSuccessMessage(message);
+    } catch {
+      this.flashSuccessMessage.set(null);
+    }
+  }
+
+  /**
+   * Lưu thông báo thành công trước khi tải lại document.
+   */
+  private saveFlashSuccessMessage(
+    fallbackMessage: string,
+  ): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    const message =
+      this.successMessage()?.trim() ||
+      fallbackMessage;
+
+    try {
+      sessionStorage.setItem(
+        this.SUCCESS_STORAGE_KEY,
+        message,
+      );
+    } catch {
+      // Không làm gián đoạn document navigation.
+    }
+  }
+
+  // ==========================================================
+  // BROWSER ONLY DISPATCH
+  // ==========================================================
+
+  private dispatchBrowser(action: Action): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.store.dispatch(action);
   }
 
   // ==========================================================
@@ -99,14 +311,37 @@ export class Tag implements OnInit {
   );
 
   // ==========================================================
-  // PAGE LOADING
+  // SSR / TRANSFER STATE
   // ==========================================================
 
   readonly hasLoadedTags = signal(false);
 
+  readonly ssrReady = signal(false);
+
   readonly pageLoading = computed(
-    () => !this.hasLoadedTags(),
+    () =>
+   
+      this.loading() ||
+      !this.hasLoadedTags(),
   );
+
+  readonly showPageLoading = this.pageLoading;
+
+  readonly showTableLoading = computed(
+    () =>
+      this.loading() &&
+      this.tags().length === 0,
+  );
+
+  // ==========================================================
+  // SSR REQUEST CONTROL
+  // ==========================================================
+
+  private releasePendingTask?: () => void;
+
+  private initialRequestCompleted = false;
+
+  private totalBeforeDelete: number | null = null;
 
   // ==========================================================
   // ERROR HANDLING
@@ -120,9 +355,13 @@ export class Tag implements OnInit {
     }
 
     const root = error as Record<string, unknown>;
+
     const nested = root['error'];
 
-    if (nested && typeof nested === 'object') {
+    if (
+      nested &&
+      typeof nested === 'object'
+    ) {
       return nested as Record<string, unknown>;
     }
 
@@ -138,11 +377,15 @@ export class Tag implements OnInit {
 
     const status = getApiErrorStatus(error);
 
-    if (status !== 400 && status !== 409) {
+    if (
+      status !== 400 &&
+      status !== 409
+    ) {
       return {};
     }
 
     const payload = this.getErrorPayload(error);
+
     const errors = payload?.['errors'];
 
     if (!Array.isArray(errors)) {
@@ -168,7 +411,9 @@ export class Tag implements OnInit {
 
       const field = fieldError.field;
 
-      if (!['name', 'description'].includes(field)) {
+      if (
+        !['name', 'description'].includes(field)
+      ) {
         continue;
       }
 
@@ -181,7 +426,9 @@ export class Tag implements OnInit {
               typeof value === 'string',
           )
           .join(', ');
-      } else if (typeof fieldError.message === 'string') {
+      } else if (
+        typeof fieldError.message === 'string'
+      ) {
         message = fieldError.message;
       }
 
@@ -205,30 +452,38 @@ export class Tag implements OnInit {
     return Object.keys(this.fieldErrors()).length > 0;
   }
 
-  readonly forbiddenError = computed(() =>
-    isApiForbiddenError(this.error()),
+  readonly forbiddenError = computed(
+    () => isApiForbiddenError(this.error()),
   );
 
-  readonly pageError = computed<ApiPageError | null>(() => {
-    const error = this.error();
+  readonly pageError = computed<ApiPageError | null>(
+    () => {
+      const error = this.error();
 
-    if (!error) {
-      return null;
-    }
+      if (!error) {
+        return null;
+      }
 
-    if (isApiForbiddenError(error)) {
-      return null;
-    }
+      if (isApiForbiddenError(error)) {
+        return null;
+      }
 
-    if (this.hasInlineFieldError()) {
-      return null;
-    }
+      if (this.hasInlineFieldError()) {
+        return null;
+      }
 
-    return toApiPageError(error);
-  });
+      return toApiPageError(error);
+    },
+  );
 
   clearError(): void {
-    this.store.dispatch(clearTagMessages());
+    this.flashSuccessMessage.set(null);
+
+    this.clearSuccessMessageTimeout();
+
+    this.dispatchBrowser(
+      clearTagMessages(),
+    );
   }
 
   // ==========================================================
@@ -268,51 +523,289 @@ export class Tag implements OnInit {
   };
 
   // ==========================================================
-  // INITIALIZE
+  // URL QUERY PARAMETERS
   // ==========================================================
 
-  ngOnInit(): void {
-    // SSR: Không đăng ký subscription và không dispatch API.
+  private initializeQueryFromUrl(): void {
+    const params = this.route.snapshot.queryParamMap;
+
+    const pageParam = Number(
+      params.get('page') ?? 1,
+    );
+
+    this.page =
+      Number.isInteger(pageParam) && pageParam > 0
+        ? pageParam
+        : 1;
+
+    this.search =
+      params.get('search')?.trim() ?? '';
+  }
+
+  private buildQuery(): {
+    page: number;
+    limit: number;
+    search?: string;
+  } {
+    const keyword = this.search.trim();
+
+    return {
+      page: this.page,
+      limit: this.PER_PAGE,
+      ...(keyword
+        ? { search: keyword }
+        : {}),
+    };
+  }
+
+  // ==========================================================
+  // DOCUMENT NAVIGATION
+  // ==========================================================
+
+  private getPageUrl(page: number): string {
+    const query = new URLSearchParams();
+
+    query.set(
+      'page',
+      String(page),
+    );
+
+    const keyword = this.search.trim();
+
+    if (keyword) {
+      query.set('search', keyword);
+    }
+
+    return `/admin/tags?${query.toString()}`;
+  }
+
+  /**
+   * Tải lại toàn bộ document.
+   */
+  private navigateToPage(page: number): void {
     if (!this.isBrowser) {
       return;
     }
 
-    // --------------------------------------------------------
-    // THEO DÕI LẦN TẢI DANH SÁCH ĐẦU TIÊN
-    // --------------------------------------------------------
+    window.location.href = this.getPageUrl(page);
+  }
+
+  /**
+   * Chỉ được gọi sau khi CRUD thành công.
+   */
+  private reloadDocumentAfterMutation(
+    fallbackMessage: string,
+  ): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.refreshingAfterMutation.set(true);
+
+    this.saveFlashSuccessMessage(
+      fallbackMessage,
+    );
+
+    window.requestAnimationFrame(() => {
+      this.navigateToPage(this.page);
+    });
+  }
+
+  // ==========================================================
+  // INITIALIZE
+  // ==========================================================
+
+  ngOnInit(): void {
+    this.initializeQueryFromUrl();
+
+    if (this.isBrowser) {
+      this.initializeBrowser();
+
+      return;
+    }
+
+    this.initializeServer();
+  }
+
+  // ==========================================================
+  // SERVER INITIALIZE
+  // ==========================================================
+
+  private initializeServer(): void {
+    this.releasePendingTask =
+      this.pendingTasks.add();
+
+    this.destroyRef.onDestroy(() => {
+      this.releasePendingTask?.();
+
+      this.releasePendingTask = undefined;
+    });
 
     this.actions$
       .pipe(
-        ofType(
-          loadTagsSuccess,
-          loadTagsFailure,
-        ),
+        ofType(loadTagsSuccess),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(() => {
-        this.hasLoadedTags.set(true);
+      .subscribe(({ response }) => {
+        this.finishServerRequest({
+          response,
+          error: null,
+          loaded: true,
+        });
       });
-
-    // --------------------------------------------------------
-    // THÊM VÀ SỬA THÀNH CÔNG
-    // --------------------------------------------------------
 
     this.actions$
       .pipe(
-        ofType(
-          createTagSuccess,
-          updateTagSuccess,
-        ),
+        ofType(loadTagsFailure),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ error }) => {
+        this.finishServerRequest({
+          response: null,
+          error,
+          loaded: true,
+        });
+      });
+
+    this.store.dispatch(
+      loadTags({
+        query: this.buildQuery(),
+      }),
+    );
+  }
+
+  // ==========================================================
+  // COMPLETE SERVER REQUEST
+  // ==========================================================
+
+  private finishServerRequest(
+    transfer: TagPageTransfer,
+  ): void {
+    if (this.initialRequestCompleted) {
+      return;
+    }
+
+    this.initialRequestCompleted = true;
+
+    this.transferState.set(
+      TAG_PAGE_TRANSFER_KEY,
+      transfer,
+    );
+
+    this.hasLoadedTags.set(true);
+
+    this.ssrReady.set(true);
+
+    this.releasePendingTask?.();
+
+    this.releasePendingTask = undefined;
+  }
+
+  // ==========================================================
+  // BROWSER INITIALIZE
+  // ==========================================================
+
+  private initializeBrowser(): void {
+    this.initializeCrudListeners();
+
+    if (
+      this.transferState.hasKey(
+        TAG_PAGE_TRANSFER_KEY,
+      )
+    ) {
+      this.restoreTransferState();
+
+      return;
+    }
+
+    this.ssrReady.set(true);
+
+    this.hasLoadedTags.set(true);
+
+    this.loadPage();
+  }
+
+  // ==========================================================
+  // RESTORE TRANSFER STATE
+  // ==========================================================
+
+  private restoreTransferState(): void {
+    const transfer = this.transferState.get(
+      TAG_PAGE_TRANSFER_KEY,
+      {
+        response: null,
+        error: null,
+        loaded: false,
+      },
+    );
+
+    this.transferState.remove(
+      TAG_PAGE_TRANSFER_KEY,
+    );
+
+    if (transfer.loaded) {
+      if (transfer.error) {
+        this.store.dispatch(
+          loadTagsFailure({
+            error: transfer.error,
+          }),
+        );
+      } else if (transfer.response) {
+        this.store.dispatch(
+          loadTagsSuccess({
+            response: transfer.response,
+          }),
+        );
+      }
+    }
+
+    this.hasLoadedTags.set(true);
+
+    this.ssrReady.set(true);
+  }
+
+  // ==========================================================
+  // CRUD LISTENERS
+  // ==========================================================
+
+  private initializeCrudListeners(): void {
+    // ========================================================
+    // CREATE SUCCESS
+    // ========================================================
+
+    this.actions$
+      .pipe(
+        ofType(createTagSuccess),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => {
-        this.closeModal();
-        this.reloadCurrentPage();
+        this.page = 1;
+
+        this.search = '';
+
+        this.reloadDocumentAfterMutation(
+          'Thêm thẻ thành công.',
+        );
       });
 
-    // --------------------------------------------------------
-    // XÓA THÀNH CÔNG
-    // --------------------------------------------------------
+    // ========================================================
+    // UPDATE SUCCESS
+    // ========================================================
+
+    this.actions$
+      .pipe(
+        ofType(updateTagSuccess),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.reloadDocumentAfterMutation(
+          'Cập nhật thẻ thành công.',
+        );
+      });
+
+    // ========================================================
+    // DELETE SUCCESS
+    // ========================================================
 
     this.actions$
       .pipe(
@@ -321,15 +814,54 @@ export class Tag implements OnInit {
       )
       .subscribe(() => {
         this.adjustPageAfterDelete();
-        this.closeDelete();
-        this.reloadCurrentPage();
+
+        this.reloadDocumentAfterMutation(
+          'Xóa thẻ thành công.',
+        );
       });
 
-    // --------------------------------------------------------
-    // LOAD DATA - CHỈ CHẠY TRÊN BROWSER
-    // --------------------------------------------------------
+    // ========================================================
+    // UPDATE / DELETE FAILURE
+    // ========================================================
 
-    this.loadPage();
+    /**
+     * API cập nhật hoặc xóa thất bại:
+     *
+     * - Không reload document.
+     * - Không lưu success message.
+     * - Tắt trạng thái refreshing.
+     * - Đóng modal tương ứng.
+     * - Giữ nguyên lỗi trong NgRx để pageError hiển thị.
+     */
+    this.actions$
+      .pipe(
+        ofType(
+          updateTagFailure,
+          deleteTagFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        if (!this.isBrowser) {
+          return;
+        }
+
+        this.refreshingAfterMutation.set(false);
+
+        // UPDATE FAILURE
+        if (action.type === updateTagFailure.type) {
+          this.modal = 'closed';
+
+          this.editItem = null;
+        }
+
+        // DELETE FAILURE
+        if (action.type === deleteTagFailure.type) {
+          this.deleteItem = null;
+
+          this.totalBeforeDelete = null;
+        }
+      });
   }
 
   // ==========================================================
@@ -349,7 +881,7 @@ export class Tag implements OnInit {
   }
 
   // ==========================================================
-  // PAGINATION
+  // PAGINATION DATA
   // ==========================================================
 
   get total(): number {
@@ -377,6 +909,7 @@ export class Tag implements OnInit {
 
   get paginationItems(): (number | 'dots')[] {
     const total = this.totalPages;
+
     const current = this.page;
 
     if (total === 0) {
@@ -392,14 +925,21 @@ export class Tag implements OnInit {
 
     if (current <= 3) {
       return [
-        1, 2, 3, 4, 'dots',
-        total - 1, total,
+        1,
+        2,
+        3,
+        4,
+        'dots',
+        total - 1,
+        total,
       ];
     }
 
     if (current >= total - 2) {
       return [
-        1, 2, 'dots',
+        1,
+        2,
+        'dots',
         total - 3,
         total - 2,
         total - 1,
@@ -408,7 +948,9 @@ export class Tag implements OnInit {
     }
 
     return [
-      1, 2, 'dots',
+      1,
+      2,
+      'dots',
       current - 1,
       current,
       'dots',
@@ -416,6 +958,10 @@ export class Tag implements OnInit {
       total,
     ];
   }
+
+  // ==========================================================
+  // CHANGE PAGE
+  // ==========================================================
 
   changePage(page: number): void {
     if (
@@ -426,8 +972,7 @@ export class Tag implements OnInit {
       return;
     }
 
-    this.page = page;
-    this.loadPage();
+    this.navigateToPage(page);
   }
 
   // ==========================================================
@@ -435,36 +980,28 @@ export class Tag implements OnInit {
   // ==========================================================
 
   loadPage(): void {
-    // Chặn dispatch khi chạy SSR.
     if (!this.isBrowser) {
       return;
     }
 
-    this.store.dispatch(
+    this.dispatchBrowser(
       loadTags({
-        query: {
-          page: this.page,
-          limit: this.PER_PAGE,
-          ...(this.search.trim()
-            ? { search: this.search.trim() }
-            : {}),
-        },
+        query: this.buildQuery(),
       }),
     );
   }
 
   // ==========================================================
-  // RELOAD AFTER CRUD SUCCESS
+  // ADJUST PAGE AFTER DELETE
   // ==========================================================
 
-  private reloadCurrentPage(): void {
-    this.loadPage();
-  }
-
   private adjustPageAfterDelete(): void {
+    const currentTotal =
+      this.totalBeforeDelete ?? this.total;
+
     const remainingTotal = Math.max(
       0,
-      this.total - 1,
+      currentTotal - 1,
     );
 
     const lastValidPage = Math.max(
@@ -477,21 +1014,42 @@ export class Tag implements OnInit {
     if (this.page > lastValidPage) {
       this.page = lastValidPage;
     }
+
+    this.totalBeforeDelete = null;
   }
 
   // ==========================================================
   // SEARCH
   // ==========================================================
 
-  onSearchChange(): void {
+  onSearchChange(value: string): void {
+    this.search = value;
+
+    if (!this.isBrowser) {
+      return;
+    }
+
     this.page = 1;
+
     this.loadPage();
   }
 
+  applySearch(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.navigateToPage(1);
+  }
+
   clearSearch(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
     this.search = '';
-    this.page = 1;
-    this.loadPage();
+
+    this.navigateToPage(1);
   }
 
   // ==========================================================
@@ -501,16 +1059,26 @@ export class Tag implements OnInit {
   onNameChange(value: string): void {
     this.form.name = value;
 
-    if (this.error()) {
-      this.store.dispatch(clearTagMessages());
+    if (
+      this.isBrowser &&
+      this.error()
+    ) {
+      this.dispatchBrowser(
+        clearTagMessages(),
+      );
     }
   }
 
   onDescriptionChange(value: string): void {
     this.form.description = value;
 
-    if (this.error()) {
-      this.store.dispatch(clearTagMessages());
+    if (
+      this.isBrowser &&
+      this.error()
+    ) {
+      this.dispatchBrowser(
+        clearTagMessages(),
+      );
     }
   }
 
@@ -519,7 +1087,20 @@ export class Tag implements OnInit {
   // ==========================================================
 
   openAdd(): void {
-    this.store.dispatch(clearTagMessages());
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
+    this.flashSuccessMessage.set(null);
+
+    this.clearSuccessMessageTimeout();
+
+    this.dispatchBrowser(
+      clearTagMessages(),
+    );
 
     this.form = {
       name: '',
@@ -527,6 +1108,7 @@ export class Tag implements OnInit {
     };
 
     this.editItem = null;
+
     this.modal = 'add';
   }
 
@@ -534,14 +1116,27 @@ export class Tag implements OnInit {
   // EDIT
   // ==========================================================
 
-  openEdit(tag: TagModel): void {
-    this.store.dispatch(clearTagMessages());
+  openEdit(item: TagModel): void {
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
 
-    this.editItem = tag;
+    this.flashSuccessMessage.set(null);
+
+    this.clearSuccessMessageTimeout();
+
+    this.dispatchBrowser(
+      clearTagMessages(),
+    );
+
+    this.editItem = item;
 
     this.form = {
-      name: tag.name,
-      description: tag.description ?? '',
+      name: item.name,
+      description: item.description ?? '',
     };
 
     this.modal = 'edit';
@@ -552,7 +1147,11 @@ export class Tag implements OnInit {
   // ==========================================================
 
   save(): void {
-    if (this.submitting()) {
+    if (
+      !this.isBrowser ||
+      this.submitting() ||
+      this.refreshingAfterMutation()
+    ) {
       return;
     }
 
@@ -562,9 +1161,20 @@ export class Tag implements OnInit {
       return;
     }
 
-    const description = this.form.description.trim();
+    const description =
+      this.form.description.trim() || null;
 
-    this.store.dispatch(clearTagMessages());
+    this.flashSuccessMessage.set(null);
+
+    this.clearSuccessMessageTimeout();
+
+    this.dispatchBrowser(
+      clearTagMessages(),
+    );
+
+    // ========================================================
+    // CREATE
+    // ========================================================
 
     if (this.modal === 'add') {
       const dto: CreateTagDto = {
@@ -572,22 +1182,29 @@ export class Tag implements OnInit {
         description,
       };
 
-      this.page = 1;
-
-      this.store.dispatch(
-        createTag({ dto }),
+      this.dispatchBrowser(
+        createTag({
+          dto,
+        }),
       );
 
       return;
     }
 
-    if (this.modal === 'edit' && this.editItem) {
+    // ========================================================
+    // UPDATE
+    // ========================================================
+
+    if (
+      this.modal === 'edit' &&
+      this.editItem
+    ) {
       const dto: UpdateTagDto = {
         name,
         description,
       };
 
-      this.store.dispatch(
+      this.dispatchBrowser(
         updateTag({
           id: String(this.editItem.tag_id),
           dto,
@@ -601,11 +1218,16 @@ export class Tag implements OnInit {
   // ==========================================================
 
   closeModal(): void {
-    if (this.submitting()) {
+    if (
+      !this.isBrowser ||
+      this.submitting() ||
+      this.refreshingAfterMutation()
+    ) {
       return;
     }
 
     this.modal = 'closed';
+
     this.editItem = null;
 
     this.form = {
@@ -613,39 +1235,82 @@ export class Tag implements OnInit {
       description: '',
     };
 
-    this.store.dispatch(clearTagMessages());
+    this.dispatchBrowser(
+      clearTagMessages(),
+    );
   }
 
   closeOnOverlay(event: MouseEvent): void {
-    if (event.target === event.currentTarget) {
-      this.closeModal();
+    if (
+      !this.isBrowser ||
+      event.target !== event.currentTarget
+    ) {
+      return;
     }
+
+    this.closeModal();
   }
 
   // ==========================================================
   // DELETE
   // ==========================================================
 
-  openDelete(tag: TagModel): void {
-    this.store.dispatch(clearTagMessages());
-    this.deleteItem = tag;
+  openDelete(item: TagModel): void {
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
+    this.flashSuccessMessage.set(null);
+
+    this.clearSuccessMessageTimeout();
+
+    this.dispatchBrowser(
+      clearTagMessages(),
+    );
+
+    this.deleteItem = item;
   }
 
-  closeDelete(): void {
-    if (this.deleting()) {
+  cancelDelete(): void {
+    if (
+      !this.isBrowser ||
+      this.deleting() ||
+      this.refreshingAfterMutation()
+    ) {
       return;
     }
 
     this.deleteItem = null;
-    this.store.dispatch(clearTagMessages());
+
+    this.dispatchBrowser(
+      clearTagMessages(),
+    );
+  }
+
+  closeDelete(): void {
+    this.cancelDelete();
   }
 
   confirmDelete(): void {
-    if (!this.deleteItem || this.deleting()) {
+    if (
+      !this.isBrowser ||
+      !this.deleteItem ||
+      this.deleting() ||
+      this.refreshingAfterMutation()
+    ) {
       return;
     }
 
-    this.store.dispatch(
+    this.flashSuccessMessage.set(null);
+
+    this.clearSuccessMessageTimeout();
+
+    this.totalBeforeDelete = this.total;
+
+    this.dispatchBrowser(
       deleteTag({
         id: String(this.deleteItem.tag_id),
       }),
@@ -657,6 +1322,8 @@ export class Tag implements OnInit {
   // ==========================================================
 
   closeForbiddenError(): void {
-    this.store.dispatch(clearTagMessages());
+    this.dispatchBrowser(
+      clearTagMessages(),
+    );
   }
 }

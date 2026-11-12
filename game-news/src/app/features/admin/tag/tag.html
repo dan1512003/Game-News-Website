@@ -36,7 +36,7 @@
   </div>
   }
 
-  @else if (pageLoading()) {
+  @else if (showPageLoading()) {
     
     <div class="page-state">
       <div class="page-loading-spinner"></div>
@@ -97,13 +97,13 @@
             <path d="m21 21-4.35-4.35" />
           </svg>
 
-          <input
-            type="text"
-            [ngModel]="search"
-            (ngModelChange)="search = $event; onSearchChange()"
-            placeholder="Tìm thẻ..."
-            aria-label="Tìm kiếm thẻ"
-          />
+        <input
+  type="text"
+  [ngModel]="search"
+  (ngModelChange)="search = $event; onSearchChange($event)"
+  placeholder="Tìm thẻ..."
+  aria-label="Tìm kiếm thẻ"
+/>
 
           @if (search) {
             <button
@@ -153,11 +153,12 @@
     </div>
 
     <!-- SUCCESS MESSAGE -->
-    @if (successMessage()) {
-      <div class="success-message" role="status">
-        {{ successMessage() }}
-      </div>
-    }
+  @if (displayedSuccessMessage(); as message) {
+  <div class="success-message" role="status">
+    <span class="message-icon">✓</span>
+    {{ message }}
+  </div>
+}
 
     <!-- =====================================================
          TAG CLOUD
@@ -199,40 +200,32 @@
           <tbody>
 
             <!-- LOADING -->
-            @if (loading()) {
-            <tr>
-      <td colspan="6" class="table-loading">
-
-        <div
-          class="table-loading-content"
-          role="status"
-          aria-label="Đang tải người dùng"
-        >
-
-          <div class="loading-dots">
-            <span></span>
-            <span></span>
-            <span></span>
-          </div>
-
+        @if (showTableLoading()) {
+  <tr>
+    <td colspan="4" class="table-loading">
+      <div
+        class="table-loading-content"
+        role="status"
+        aria-label="Đang tải dữ liệu thẻ"
+      >
+        <div class="loading-dots">
+          <span></span>
+          <span></span>
+          <span></span>
         </div>
-
-      </td>
-    </tr>
-
-            }
+      </div>
+    </td>
+  </tr>
+}
 
             <!-- EMPTY -->
             @else if (paged.length === 0) {
-              <tr>
-                <td colspan="4" class="empty-row">
-                  {{
-                    search.trim()
-                      ? 'Không tìm thấy thẻ phù hợp'
-                      : 'Không có dữ liệu'
-                  }}
-                </td>
-              </tr>
+            <tr>
+  <td colspan="7" class="empty-state">
+    <div class="empty-icon">🏷️</div>
+    <p>Không có thẻ nào</p>
+  </td>
+</tr>
             }
 
             <!-- DATA -->
@@ -333,73 +326,73 @@
 
     </div>
 
-    <!-- =====================================================
-         PAGINATION
-         ===================================================== -->
-    @if (totalPages > 1) {
+   
+<!-- =====================================================
+     PAGINATION
+     ===================================================== -->
+@if (totalPages > 1) {
 
-      <div class="pagination">
+  <div class="pagination">
 
-        <span class="pagination-info">
-          {{ recordStart }}–{{ recordEnd }}
-          / {{ total }} bản ghi
-        </span>
+    <span class="pagination-info">
+      {{ recordStart }}–{{ recordEnd }}
+      / {{ total }} bản ghi
+    </span>
 
-        <div class="pagination-controls">
+    <div class="pagination-controls">
 
-          <!-- PREVIOUS -->
-          <button
-            type="button"
-            class="pagination-btn"
-            [disabled]="page === 1 || loading()"
-            (click)="changePage(page - 1)"
-            aria-label="Trang trước"
-          >
-            ←
-          </button>
+      <!-- PREVIOUS -->
+      <button
+        type="button"
+        class="pagination-btn"
+        [disabled]="page === 1"
+        (click)="changePage(page - 1)"
+        aria-label="Trang trước"
+      >
+        ←
+      </button>
 
-          <!-- PAGE NUMBERS -->
-          <div class="pagination-pages">
+      <!-- PAGE NUMBERS -->
+      <div class="pagination-pages">
 
-            @for (item of paginationItems; track $index) {
+        @for (item of paginationItems; track $index) {
 
-              @if (item === 'dots') {
-                <span class="pagination-dots">...</span>
-              }
+          @if (item === 'dots') {
+            <span class="pagination-dots">...</span>
+          }
 
-              @else {
-                <button
-                  type="button"
-                  class="pagination-btn"
-                  [class.active]="item === page"
-                  [disabled]="loading()"
-                  [attr.aria-current]="item === page ? 'page' : null"
-                  (click)="changePage(item)"
-                >
-                  {{ item }}
-                </button>
-              }
+          @else {
+            <button
+              type="button"
+              class="pagination-btn"
+              [class.active]="item === page"
+              [attr.aria-current]="item === page ? 'page' : null"
+              (click)="changePage(item)"
+            >
+              {{ item }}
+            </button>
+          }
 
-            }
-
-          </div>
-
-          <!-- NEXT -->
-          <button
-            type="button"
-            class="pagination-btn"
-            [disabled]="page === totalPages || loading()"
-            (click)="changePage(page + 1)"
-            aria-label="Trang tiếp theo"
-          >
-            →
-          </button>
-
-        </div>
+        }
 
       </div>
 
-    }
+      <!-- NEXT -->
+      <button
+        type="button"
+        class="pagination-btn"
+        [disabled]="page === totalPages"
+        (click)="changePage(page + 1)"
+        aria-label="Trang tiếp theo"
+      >
+        →
+      </button>
+
+    </div>
+
+  </div>
+
+}
 
     <!-- =====================================================
          ADD / EDIT MODAL
@@ -525,24 +518,28 @@
               type="button"
               class="cancel-btn"
               (click)="closeModal()"
-              [disabled]="submitting()"
+              [disabled]="  submitting() ||
+    refreshingAfterMutation()"
             >
               Hủy
             </button>
-
-            <button
-              type="button"
-              class="save-btn"
-              [disabled]="!form.name.trim() || submitting()"
-              (click)="save()"
-            >
-              {{
-                submitting()
-                  ? (modal === 'add' ? 'Đang tạo...' : 'Đang sửa...')
-                  : (modal === 'add' ? 'Tạo thẻ mới' : 'Lưu thay đổi')
-              }}
-            </button>
-
+<button
+  type="button"
+  class="save-btn"
+  [disabled]="
+    !form.name.trim() ||
+    submitting() ||
+    refreshingAfterMutation()
+  "
+  (click)="save()"
+>
+  {{
+    submitting()||refreshingAfterMutation()
+      ? (modal === 'add' ? 'Đang tạo...' : 'Đang sửa...')
+  
+        : (modal === 'add' ? 'Tạo thẻ mới' : 'Lưu thay đổi')
+  }}
+</button>
           </div>
 
         </div>
@@ -607,20 +604,25 @@
               type="button"
               class="cancel-btn"
               (click)="closeDelete()"
-              [disabled]="deleting()"
+       [disabled]="submitting() || deleting() || refreshingAfterMutation()"
             >
               Hủy
             </button>
 
-            <button
-              type="button"
-              class="confirm-delete-btn"
-              (click)="confirmDelete()"
-              [disabled]="deleting()"
-            >
-              {{ deleting() ? 'Đang xóa...' : 'Xóa' }}
-            </button>
-
+           <button
+  type="button"
+  class="confirm-delete-btn"
+  (click)="confirmDelete()"
+  [disabled]="submitting() || deleting() || refreshingAfterMutation()"
+>
+  {{
+    deleting()
+      ? 'Đang xóa...'
+      : refreshingAfterMutation()
+        ? 'Đang xóa...'
+        : 'Xóa'
+  }}
+</button>
           </div>
 
         </div>

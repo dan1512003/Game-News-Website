@@ -1,16 +1,21 @@
-
-import { CommonModule } from '@angular/common';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 
 import {
+  afterNextRender,
   Component,
   DestroyRef,
+  OnInit,
+  PLATFORM_ID,
+  PendingTasks,
+  TransferState,
   computed,
   inject,
+  makeStateKey,
   signal,
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-
+import { ActivatedRoute } from '@angular/router';
 import { Store } from '@ngrx/store';
 
 import {
@@ -20,17 +25,17 @@ import {
 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { filter } from 'rxjs';
-
-// ==========================================================
-// MODELS
-// ==========================================================
+import {
+  filter,
+  take,
+} from 'rxjs';
 
 import type {
   CommentData,
   CommentParent,
   CommentQuery,
   CommentStatus,
+  CommentListResponse,
 } from '../../../store/comment/models/comment.model';
 
 import type {
@@ -38,31 +43,13 @@ import type {
   NewsContentBlock,
 } from '../../../store/news/models/news.model';
 
-// ==========================================================
-// COMMENT STORE
-// ==========================================================
-
 import * as CommentActions from '../../../store/comment/comment.actions';
-
 import * as CommentSelectors from '../../../store/comment/comment.selectors';
 
-// ==========================================================
-// NEWS STORE
-// ==========================================================
-
 import * as NewsActions from '../../../store/news/news.actions';
-
 import * as NewsSelectors from '../../../store/news/news.selectors';
 
-// ==========================================================
-// AUTH STORE
-// ==========================================================
-
 import * as AuthSelectors from '../../../store/auth/auth.selectors';
-
-// ==========================================================
-// API ERROR UTILITY
-// ==========================================================
 
 import {
   ApiPageError,
@@ -73,15 +60,21 @@ import {
   toApiPageError,
 } from '../../../shared/utils/api-error.util';
 
-// ==========================================================
-// TYPES
-// ==========================================================
-
 type TabKey = 'all' | CommentStatus;
 
-// ==========================================================
-// COMPONENT
-// ==========================================================
+type CommentLoadError =
+  ReturnType<typeof CommentActions.loadCommentsFailure>['error'];
+
+interface CommentPageTransfer {
+  response: CommentListResponse | null;
+  error: CommentLoadError | null;
+  loaded: boolean;
+}
+
+const COMMENT_PAGE_TRANSFER_KEY =
+  makeStateKey<CommentPageTransfer>(
+    'GAMEZONE_COMMENT_PAGE_TRANSFER',
+  );
 
 @Component({
   selector: 'app-comment',
@@ -90,14 +83,37 @@ type TabKey = 'all' | CommentStatus;
   templateUrl: './comment.html',
   styleUrl: './comment.css',
 })
-export class Comment {
+export class Comment implements OnInit {
   private readonly store = inject(Store);
-
   private readonly actions$ = inject(Actions);
-
   private readonly destroyRef = inject(DestroyRef);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly transferState = inject(TransferState);
+  private readonly pendingTasks = inject(PendingTasks);
+  private readonly route = inject(ActivatedRoute);
 
+  readonly isBrowser = isPlatformBrowser(this.platformId);
   readonly PER_PAGE = 3;
+
+  private readonly SUCCESS_MESSAGE_STORAGE_KEY =
+    'GAMEZONE_COMMENT_SUCCESS_MESSAGE';
+
+  private successMessageTimeout: number | null = null;
+
+  readonly pendingSuccessMessage = signal<string | null>(null);
+
+  readonly refreshingAfterMutation = signal(false);
+
+  readonly visibleSuccessMessage = computed(() => {
+    if (this.refreshingAfterMutation()) {
+      return null;
+    }
+
+    return this.pendingSuccessMessage();
+  });
+
+  private releasePendingTask: (() => void) | null = null;
+  private initialRequestCompleted = false;
 
   // ==========================================================
   // AUTH
@@ -145,7 +161,7 @@ export class Comment {
   });
 
   // ==========================================================
-  // COMMENT STORE - SELECT SIGNAL
+  // COMMENT STORE
   // ==========================================================
 
   readonly items = this.store.selectSignal(
@@ -188,17 +204,14 @@ export class Comment {
   // LOADING
   // ==========================================================
 
-  // Loading danh sách bình luận.
   readonly loading = this.store.selectSignal(
     CommentSelectors.selectCommentLoading,
   );
 
-  // Loading chi tiết bình luận.
   readonly loadingDetail = this.store.selectSignal(
     CommentSelectors.selectCommentLoadingDetail,
   );
 
-  // Loading bình luận cha.
   readonly loadingParent = this.store.selectSignal(
     CommentSelectors.selectCommentLoadingParent,
   );
@@ -277,9 +290,7 @@ export class Comment {
   // ==========================================================
 
   readonly search = signal('');
-
   readonly page = signal(1);
-
   readonly tabFilter = signal<TabKey>('all');
 
   // ==========================================================
@@ -287,9 +298,7 @@ export class Comment {
   // ==========================================================
 
   readonly deleteItem = signal<CommentData | null>(null);
-
   readonly viewItem = signal<CommentData | null>(null);
-
   readonly viewArticleId = signal<string | null>(null);
 
   // ==========================================================
@@ -299,7 +308,17 @@ export class Comment {
   readonly hasLoadedComments = signal(false);
 
   readonly pageLoading = computed(
-    () => !this.hasLoadedComments(),
+    () => 
+   
+    this.loading()||
+   !this.hasLoadedComments(),
+  );
+
+  readonly showTableLoading = computed(() => 
+  
+      this.loading() &&
+    this.items().length==0,
+  
   );
 
   // ==========================================================
@@ -310,28 +329,16 @@ export class Comment {
     () => this.error() ?? null,
   );
 
-  // ==========================================================
-  // FORBIDDEN ERROR - HTTP 403
-  // ==========================================================
-
   readonly forbiddenError = computed(() => {
     return isApiForbiddenError(
       this.currentPageError(),
     );
   });
 
-  // ==========================================================
-  // NORMAL API ERROR
-  // ==========================================================
-
   readonly pageError = computed<ApiPageError | null>(() => {
     const error = this.currentPageError();
 
-    if (!error) {
-      return null;
-    }
-
-    if (isApiForbiddenError(error)) {
+    if (!error || isApiForbiddenError(error)) {
       return null;
     }
 
@@ -403,8 +410,87 @@ export class Comment {
 
   private initializeActionTracking(): void {
     this.trackAllActions();
-
     this.trackFailedActions();
+  }
+
+  // ==========================================================
+  // SUCCESS MESSAGE AFTER FULL PAGE RELOAD
+  // ==========================================================
+
+  private restoreSuccessMessageAfterRender(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    let message: string | null = null;
+
+    try {
+      message = sessionStorage.getItem(
+        this.SUCCESS_MESSAGE_STORAGE_KEY,
+      );
+
+      if (message) {
+        sessionStorage.removeItem(
+          this.SUCCESS_MESSAGE_STORAGE_KEY,
+        );
+      }
+    } catch {
+      return;
+    }
+
+    if (!message) {
+      return;
+    }
+
+    this.pendingSuccessMessage.set(message);
+
+    if (this.successMessageTimeout !== null) {
+      window.clearTimeout(this.successMessageTimeout);
+    }
+
+    this.successMessageTimeout = window.setTimeout(() => {
+      this.pendingSuccessMessage.set(null);
+      this.successMessageTimeout = null;
+    }, 5000);
+  }
+
+  private startMutationRefresh(
+    fallbackMessage: string,
+  ): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    const message =
+      this.successMessage()?.trim() ||
+      fallbackMessage;
+
+    this.refreshingAfterMutation.set(true);
+
+    try {
+      sessionStorage.setItem(
+        this.SUCCESS_MESSAGE_STORAGE_KEY,
+        message,
+      );
+    } catch {
+    
+    }
+
+ 
+    if (
+      this.page() > 1 &&
+      this.items().length === 1
+    ) {
+      this.page.update(
+        (page) => Math.max(1, page - 1),
+      );
+    }
+
+    this.navigateToPage({
+      page: this.page(),
+      tab: this.tabFilter(),
+      search: this.search(),
+    });
   }
 
   // ==========================================================
@@ -444,59 +530,83 @@ export class Comment {
     ),
   );
 
-  readonly paginationItems = computed<
-    (number | 'dots')[]
-  >(() => {
-    const total = this.totalPages();
+readonly paginationItems = computed<(number | 'dots')[]>(() => {
+  const total = this.totalPages();
+  const current = this.currentPage();
 
-    const current = this.currentPage();
+  if (total <= 0) {
+    return [];
+  }
 
-    if (total === 0) {
-      return [];
-    }
+  if (total <= 6) {
+    return Array.from(
+      { length: total },
+      (_, index) => index + 1,
+    );
+  }
 
-    if (total <= 6) {
-      return Array.from(
-        { length: total },
-        (_, index) => index + 1,
-      );
-    }
-
-    if (current <= 3) {
-      return [
-        1,
-        2,
-        3,
-        4,
-        'dots',
-        total - 1,
-        total,
-      ];
-    }
-
-    if (current >= total - 2) {
-      return [
-        1,
-        2,
-        'dots',
-        total - 3,
-        total - 2,
-        total - 1,
-        total,
-      ];
-    }
-
+  if (current <= 3) {
     return [
       1,
       2,
+      3,
+      4,
       'dots',
-      current - 1,
-      current,
+      total,
+    ];
+  }
+
+  if (current >= total - 2) {
+    return [
+      1,
       'dots',
+      total - 3,
+      total - 2,
       total - 1,
       total,
     ];
-  });
+  }
+
+  return [
+    1,
+    'dots',
+    current - 1,
+    current,
+    current + 1,
+    'dots',
+    total,
+  ];
+});
+
+  // ==========================================================
+  // INITIALIZE QUERY FROM URL
+  // ==========================================================
+
+  private initializeQueryFromUrl(): void {
+    const params = this.route.snapshot.queryParamMap;
+
+    const pageParam = Number(params.get('page') ?? 1);
+
+    this.page.set(
+      Number.isInteger(pageParam) && pageParam > 0
+        ? pageParam
+        : 1,
+    );
+
+    this.search.set(
+      params.get('search')?.trim() ?? '',
+    );
+
+    const statusParam = params.get('status');
+
+    const validTab = this.TABS.find(
+      (tab) => tab.key === statusParam,
+    );
+
+    this.tabFilter.set(
+      validTab?.key ?? 'all',
+    );
+  }
 
   // ==========================================================
   // FILTER & QUERY
@@ -524,6 +634,168 @@ export class Comment {
   }
 
   // ==========================================================
+  // FULL PAGE NAVIGATION
+  // ==========================================================
+
+  private navigateToPage(params: {
+    page: number;
+    tab: TabKey;
+    search: string;
+  }): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    const query = new URLSearchParams();
+
+    query.set('page', String(params.page));
+
+    if (params.tab !== 'all') {
+      query.set('status', params.tab);
+    }
+
+    const keyword = params.search.trim();
+
+    if (keyword) {
+      query.set('search', keyword);
+    }
+
+    window.location.href =
+      `${window.location.pathname}?${query.toString()}`;
+  }
+
+  // ==========================================================
+  // TRANSFER STATE - SSR
+  // ==========================================================
+
+  private initializeServer(): void {
+    this.releasePendingTask = this.pendingTasks.add();
+
+    this.destroyRef.onDestroy(() => {
+      this.releasePendingTask?.();
+      this.releasePendingTask = null;
+    });
+
+    this.actions$
+      .pipe(
+        ofType(
+          CommentActions.loadCommentsSuccess,
+          CommentActions.loadCommentsFailure,
+        ),
+        take(1),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        if (this.initialRequestCompleted) {
+          return;
+        }
+
+        this.initialRequestCompleted = true;
+
+        if (
+          action.type ===
+          CommentActions.loadCommentsSuccess.type
+        ) {
+          this.finishServerRequest({
+            response: action.response,
+            error: null,
+            loaded: true,
+          });
+
+          return;
+        }
+
+        this.finishServerRequest({
+          response: null,
+          error: action.error,
+          loaded: true,
+        });
+      });
+
+    this.store.dispatch(
+      CommentActions.loadComments({
+        query: this.buildQuery(),
+      }),
+    );
+  }
+
+  private finishServerRequest(
+    transfer: CommentPageTransfer,
+  ): void {
+    if (!this.initialRequestCompleted) {
+      return;
+    }
+
+    this.transferState.set(
+      COMMENT_PAGE_TRANSFER_KEY,
+      transfer,
+    );
+
+    this.hasLoadedComments.set(true);
+
+    this.releasePendingTask?.();
+    this.releasePendingTask = null;
+  }
+
+  // ==========================================================
+  // TRANSFER STATE - BROWSER
+  // ==========================================================
+
+  private initializeBrowser(): void {
+    if (
+      this.transferState.hasKey(
+        COMMENT_PAGE_TRANSFER_KEY,
+      )
+    ) {
+      this.restoreTransferState();
+      return;
+    }
+
+    this.hasLoadedComments.set(true);
+    this.loadList();
+  }
+
+  private restoreTransferState(): void {
+    const transfer = this.transferState.get(
+      COMMENT_PAGE_TRANSFER_KEY,
+      {
+        response: null,
+        error: null,
+        loaded: false,
+      },
+    );
+
+    this.transferState.remove(
+      COMMENT_PAGE_TRANSFER_KEY,
+    );
+
+    if (transfer.error) {
+      this.store.dispatch(
+        CommentActions.loadCommentsFailure({
+          error: transfer.error,
+        }),
+      );
+
+      this.hasLoadedComments.set(true);
+      return;
+    }
+
+    if (transfer.response) {
+      this.store.dispatch(
+        CommentActions.loadCommentsSuccess({
+          response: transfer.response,
+        }),
+      );
+
+      this.hasLoadedComments.set(true);
+      return;
+    }
+
+    this.hasLoadedComments.set(true);
+    this.loadList();
+  }
+
+  // ==========================================================
   // LOAD LIST
   // ==========================================================
 
@@ -536,43 +808,63 @@ export class Comment {
   }
 
   // ==========================================================
-  // TAB
+  // TAB - FULL PAGE RELOAD
   // ==========================================================
 
   setTab(tab: TabKey): void {
-    this.tabFilter.set(tab);
+    if (
+      !this.isBrowser ||
+      tab === this.tabFilter()
+    ) {
+      return;
+    }
 
-    this.page.set(1);
-
-    this.loadList();
+    this.navigateToPage({
+      page: 1,
+      tab,
+      search: this.search(),
+    });
   }
 
   // ==========================================================
-  // SEARCH
+  // SEARCH - FULL PAGE RELOAD
   // ==========================================================
 
   setSearch(value: string): void {
     this.search.set(value);
+  }
 
-    this.page.set(1);
+  applySearch(): void {
+    if (!this.isBrowser) {
+      return;
+    }
 
-    this.loadList();
+    this.navigateToPage({
+      page: 1,
+      tab: this.tabFilter(),
+      search: this.search(),
+    });
   }
 
   clearSearch(): void {
-    this.search.set('');
+    if (!this.isBrowser) {
+      return;
+    }
 
-    this.page.set(1);
-
-    this.loadList();
+    this.navigateToPage({
+      page: 1,
+      tab: this.tabFilter(),
+      search: '',
+    });
   }
 
   // ==========================================================
-  // PAGINATION
+  // PAGINATION - FULL PAGE RELOAD
   // ==========================================================
 
   changePage(page: number): void {
     if (
+      !this.isBrowser ||
       page < 1 ||
       page > this.totalPages() ||
       page === this.currentPage()
@@ -580,9 +872,11 @@ export class Comment {
       return;
     }
 
-    this.page.set(page);
-
-    this.loadList();
+    this.navigateToPage({
+      page,
+      tab: this.tabFilter(),
+      search: this.search(),
+    });
   }
 
   // ==========================================================
@@ -616,11 +910,17 @@ export class Comment {
     comment: CommentData,
     status: 'approved' | 'spam',
   ): void {
-    if (!this.canCheck()) {
+    if (
+      !this.isBrowser ||
+      !this.canCheck() ||
+      this.submitting() ||
+      this.refreshingAfterMutation()
+    ) {
       return;
     }
 
-    this.closeComment();
+    // Không đóng modal ở đây.
+    // Nếu API thất bại, modal vẫn được giữ nguyên.
 
     if (status === 'approved') {
       this.store.dispatch(
@@ -729,7 +1029,6 @@ export class Comment {
     newsId: string | number,
   ): NewsData | null {
     const id = String(newsId);
-
     const selected = this.selectedNews();
 
     if (
@@ -852,37 +1151,70 @@ export class Comment {
   // ==========================================================
 
   constructor() {
-    // --------------------------------------------------------
-    // LOG ACTIONS
-    // --------------------------------------------------------
-
     this.initializeActionTracking();
 
-    // --------------------------------------------------------
-    // INITIAL LIST LOADING
-    // --------------------------------------------------------
-
-    this.actions$
-      .pipe(
-        ofType(
-          CommentActions.loadCommentsSuccess,
-          CommentActions.loadCommentsFailure,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        this.hasLoadedComments.set(true);
+  
+    if (this.isBrowser) {
+      afterNextRender(() => {
+        this.restoreSuccessMessageAfterRender();
       });
+    }
+
+    // Dọn timer khi component bị hủy.
+    this.destroyRef.onDestroy(() => {
+      if (
+        this.isBrowser &&
+        this.successMessageTimeout !== null
+      ) {
+        window.clearTimeout(
+          this.successMessageTimeout,
+        );
+
+        this.successMessageTimeout = null;
+      }
+    });
 
     // --------------------------------------------------------
-    // RELOAD AFTER APPROVE / REJECT / DELETE
+    // APPROVE SUCCESS -> FULL DOCUMENT RELOAD
     // --------------------------------------------------------
 
     this.actions$
       .pipe(
         ofType(
           CommentActions.approveCommentSuccess,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.startMutationRefresh(
+          'Bình luận đã được đánh dấu hợp lệ.',
+        );
+      });
+
+    // --------------------------------------------------------
+    // REJECT SUCCESS -> FULL DOCUMENT RELOAD
+    // --------------------------------------------------------
+
+    this.actions$
+      .pipe(
+        ofType(
           CommentActions.rejectCommentSuccess,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.startMutationRefresh(
+          'Bình luận đã được đánh dấu không hợp lệ.',
+        );
+      });
+
+    // --------------------------------------------------------
+    // DELETE SUCCESS -> KEEP NG-RX LIST RELOAD
+    // --------------------------------------------------------
+
+    this.actions$
+      .pipe(
+        ofType(
           CommentActions.deleteCommentSuccess,
         ),
         takeUntilDestroyed(this.destroyRef),
@@ -893,17 +1225,22 @@ export class Comment {
           this.items().length === 1
         ) {
           this.page.update(
-            (page) => page - 1,
+            (page) => Math.max(1, page - 1),
           );
         }
 
         this.loadList();
       });
+  }
 
-    // --------------------------------------------------------
-    // INITIAL LOAD
-    // --------------------------------------------------------
+  ngOnInit(): void {
+    this.initializeQueryFromUrl();
 
-    this.loadList();
+    if (this.isBrowser) {
+      this.initializeBrowser();
+      return;
+    }
+
+    this.initializeServer();
   }
 }

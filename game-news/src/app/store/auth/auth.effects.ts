@@ -1,8 +1,8 @@
 
 import {
   Injectable,
-  inject,
   PLATFORM_ID,
+  inject,
 } from '@angular/core';
 
 import {
@@ -20,16 +20,11 @@ import {
 } from '@ngrx/effects';
 
 import {
-  Store,
-} from '@ngrx/store';
-
-import {
   catchError,
   exhaustMap,
   map,
   of,
   tap,
-  withLatestFrom,
 } from 'rxjs';
 
 import * as AuthActions from './auth.actions';
@@ -41,10 +36,7 @@ import {
 import {
   ApiErrorResponse,
 } from '../../shared/models/auth/auth.model';
-
-import {
-  selectAccessToken,
-} from './auth.selectors';
+import { isPlatformBrowser } from '@angular/common';
 
 // =====================================================
 // CONVERT API ERROR
@@ -53,6 +45,7 @@ import {
 function toApiError(
   error: HttpErrorResponse,
 ): ApiErrorResponse {
+
   const body = error.error;
 
   // Backend không kết nối được
@@ -73,15 +66,18 @@ function toApiError(
   ) {
     return {
       statusCode: body.statusCode,
-      message:
-        Array.isArray(body.message)
-          ? body.message.join(', ')
-          : body.message ??
-            error.message ??
-            'Đã xảy ra lỗi.',
+
+      message: Array.isArray(body.message)
+        ? body.message.join(', ')
+        : body.message ??
+          error.message ??
+          'Đã xảy ra lỗi.',
+
       errors: body.errors,
+
       timestamp:
         body.timestamp ?? new Date().toISOString(),
+
       path: body.path ?? '',
     };
   }
@@ -89,22 +85,26 @@ function toApiError(
   // Các lỗi HTTP khác
   return {
     statusCode: error.status,
+
     message: Array.isArray(body?.message)
       ? body.message.join(', ')
       : typeof body?.message === 'string'
         ? body.message
         : error.message || 'Đã xảy ra lỗi.',
+
     timestamp: new Date().toISOString(),
-    path: '',
+
+    path: body?.path ?? '',
   };
 }
+
 // =====================================================
 // AUTH EFFECTS
 // =====================================================
 
 @Injectable()
 export class AuthEffects {
-
+private readonly platformId = inject(PLATFORM_ID);
   private readonly actions$ =
     inject(Actions);
 
@@ -113,28 +113,6 @@ export class AuthEffects {
 
   private readonly router =
     inject(Router);
-
-  private readonly store =
-    inject(Store);
-
-  // =====================================================
-  // MISSING ACCESS TOKEN
-  // =====================================================
-
-  private missingTokenError():
-    ApiErrorResponse {
-
-    return {
-      statusCode: 401,
-
-      message:
-        'Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn.',
-
-      timestamp: new Date().toISOString(),
-
-      path: '',
-    };
-  }
 
   // =====================================================
   // REGISTER
@@ -191,50 +169,57 @@ export class AuthEffects {
   // LOGIN
   // =====================================================
 
-  login$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(AuthActions.login),
+ login$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(AuthActions.login),
 
-      exhaustMap(({ data }) =>
-        this.authService.login(data).pipe(
+    tap(() => {
+      console.log('[AUTH EFFECT] Login action received');
+    }),
 
-          map((response) =>
-            AuthActions.loginSuccess({
-              response,
-            }),
-          ),
+    exhaustMap(({ data }) => {
+      console.log('[AUTH EFFECT] Sending login request');
 
-          catchError(
-            (error: HttpErrorResponse) =>
-              of(
-                AuthActions.loginFailure({
-                  error: toApiError(error),
-                }),
-              ),
-          ),
+      return this.authService.login(data).pipe(
+        tap((response) => {
+          console.log('[AUTH EFFECT] Login response:', response);
+        }),
 
+        map((response) =>
+          AuthActions.loginSuccess({ response }),
         ),
-      ),
-    ),
-  );
 
+        catchError((error: HttpErrorResponse) => {
+          console.error('[AUTH EFFECT] Login error:', error);
+
+          return of(
+            AuthActions.loginFailure({
+              error: toApiError(error),
+            }),
+          );
+        }),
+      );
+    }),
+  ),
+);
   // =====================================================
   // LOGIN SUCCESS
   // =====================================================
+loginSuccess$ = createEffect(
+  () =>
+    this.actions$.pipe(
+      ofType(AuthActions.loginSuccess),
 
-  loginSuccess$ = createEffect(
-    () =>
-      this.actions$.pipe(
-        ofType(AuthActions.loginSuccess),
-
-        tap(() => {
-          void this.router.navigate(['/']);
-        }),
-      ),
-    {
-      dispatch: false,
-    },
-  );
+      tap(() => {
+        if (isPlatformBrowser(this.platformId)) {
+          window.location.href = '/';
+        }
+      }),
+    ),
+  {
+    dispatch: false,
+  },
+);
 
   // =====================================================
   // GET CURRENT USER
@@ -246,12 +231,11 @@ export class AuthEffects {
 
       exhaustMap(() =>
         this.authService.getMe().pipe(
-
-          map((response) =>
-            AuthActions.getMeSuccess({
-              user: response.data.user,
-            }),
-          ),
+map((response) =>
+  AuthActions.getMeSuccess({
+    user: response.user,
+  }),
+),
 
           catchError(
             (error: HttpErrorResponse) =>
@@ -264,51 +248,6 @@ export class AuthEffects {
 
         ),
       ),
-    ),
-  );
-
-  // =====================================================
-  // REFRESH
-  // =====================================================
-
-  refresh$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(AuthActions.refresh),
-
-      exhaustMap(() => {
-        console.log(
-          '[AuthEffects] Bắt đầu refresh',
-        );
-
-        return this.authService.refreshOnce().pipe(
-
-          map((response) => {
-            console.log(
-              '[AuthEffects] Refresh thành công',
-            );
-
-            return AuthActions.refreshSuccess({
-              response,
-            });
-          }),
-
-          catchError(
-            (error: HttpErrorResponse) => {
-              console.log(
-                '[AuthEffects] Refresh thất bại:',
-                error.status,
-              );
-
-              return of(
-                AuthActions.refreshFailure({
-                  error: toApiError(error),
-                }),
-              );
-            },
-          ),
-
-        );
-      }),
     ),
   );
 
@@ -369,41 +308,26 @@ export class AuthEffects {
     this.actions$.pipe(
       ofType(AuthActions.updateUsername),
 
-      withLatestFrom(
-        this.store.select(selectAccessToken),
-      ),
+      exhaustMap(({ data }) =>
+        this.authService.updateUsername(data).pipe(
 
-      exhaustMap(([{ data }, accessToken]) => {
-
-        if (!accessToken) {
-          return of(
-            AuthActions.updateUsernameFailure({
-              error: this.missingTokenError(),
+          map((response) =>
+            AuthActions.updateUsernameSuccess({
+              response,
             }),
-          );
-        }
+          ),
 
-        return this.authService
-          .updateUsername(data)
-          .pipe(
+          catchError(
+            (error: HttpErrorResponse) =>
+              of(
+                AuthActions.updateUsernameFailure({
+                  error: toApiError(error),
+                }),
+              ),
+          ),
 
-            map((response) =>
-              AuthActions.updateUsernameSuccess({
-                response,
-              }),
-            ),
-
-            catchError(
-              (error: HttpErrorResponse) =>
-                of(
-                  AuthActions.updateUsernameFailure({
-                    error: toApiError(error),
-                  }),
-                ),
-            ),
-
-          );
-      }),
+        ),
+      ),
     ),
   );
 
@@ -415,44 +339,28 @@ export class AuthEffects {
     this.actions$.pipe(
       ofType(AuthActions.changePassword),
 
-      withLatestFrom(
-        this.store.select(selectAccessToken),
-      ),
+      exhaustMap(({ data }) =>
+        this.authService.changePassword(data).pipe(
 
-      exhaustMap(([{ data }, accessToken]) => {
-
-        if (!accessToken) {
-          return of(
-            AuthActions.changePasswordFailure({
-              error: this.missingTokenError(),
+          map((response) =>
+            AuthActions.changePasswordSuccess({
+              response,
             }),
-          );
-        }
+          ),
 
-        return this.authService
-          .changePassword(data)
-          .pipe(
+          catchError(
+            (error: HttpErrorResponse) =>
+              of(
+                AuthActions.changePasswordFailure({
+                  error: toApiError(error),
+                }),
+              ),
+          ),
 
-            map((response) =>
-              AuthActions.changePasswordSuccess({
-                response,
-              }),
-            ),
-
-            catchError(
-              (error: HttpErrorResponse) =>
-                of(
-                  AuthActions.changePasswordFailure({
-                    error: toApiError(error),
-                  }),
-                ),
-            ),
-
-          );
-      }),
+        ),
+      ),
     ),
   );
-
 
   // =====================================================
   // REQUEST PASSWORD RESET

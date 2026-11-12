@@ -39,7 +39,7 @@
   }
 
 
-  @if (pageLoading()) {
+  @if (showPageLoading()) {
   
     <div class="page-state">
       <div class="page-loading-spinner"></div>
@@ -92,12 +92,13 @@
             <path d="m21 21-4.35-4.35"></path>
           </svg>
 
-          <input
-            type="text"
-            [(ngModel)]="search"
-            (ngModelChange)="onSearchChange()"
-            placeholder="Tìm danh mục..."
-          />
+      <input
+  type="text"
+  [ngModel]="search"
+  (ngModelChange)="search = $event"
+  (keyup.enter)="applySearch()"
+  placeholder="Tìm danh mục..."
+/>
 
           @if (search) {
             <button
@@ -145,12 +146,12 @@
     </div>
 
     <!-- SUCCESS MESSAGE -->
-    @if (successMessage()) {
-      <div class="success-message" role="status">
-        <span class="message-icon">✓</span>
-        {{ successMessage() }}
-      </div>
-    }
+  @if (visibleSuccessMessage()) {
+  <div class="success-message" role="status">
+    <span class="message-icon">✓</span>
+    {{ visibleSuccessMessage() }}
+  </div>
+}
 
     <!-- GENERAL ERROR
     @if (error() && !forbiddenError() && !pageError() && !fieldErrors()) {
@@ -175,30 +176,24 @@
 
           <tbody>
 
-            <!-- LOADING -->
-            @if (loading()) {
-              <!-- TABLE LOADING -->
-
-    <tr>
-      <td colspan="6" class="table-loading">
-
-        <div
-          class="table-loading-content"
-          role="status"
-          aria-label="Đang tải người dùng"
-        >
-
-          <div class="loading-dots">
-            <span></span>
-            <span></span>
-            <span></span>
-          </div>
-
+      
+     @if (showTableLoading()) {
+  <tr>
+    <td colspan="5" class="table-loading">
+      <div
+        class="table-loading-content"
+        role="status"
+        aria-label="Đang tải danh mục"
+      >
+        <div class="loading-dots">
+          <span></span>
+          <span></span>
+          <span></span>
         </div>
-
-      </td>
-    </tr>
-            }
+      </div>
+    </td>
+  </tr>
+}
 
             <!-- EMPTY -->
             @else if (filtered.length === 0) {
@@ -318,63 +313,63 @@
     </div>
 
     <!-- PAGINATION -->
-    @if (!loading() && totalPages > 1) {
-      <div class="pagination">
+  <!-- PAGINATION -->
+@if (totalPages > 1) {
+  <div class="pagination">
 
-        <span class="pagination-info">
-          {{ recordStart }}–{{ recordEnd }}
-          / {{ total }} bản ghi
-        </span>
+    <span class="pagination-info">
+      {{ recordStart }}–{{ recordEnd }}
+      / {{ total }} bản ghi
+    </span>
 
-        <div class="pagination-controls">
+    <div class="pagination-controls">
 
-          <!-- PREVIOUS -->
-          <button
-            type="button"
-            class="pagination-btn"
-            [disabled]="page === 1 || loading()"
-            (click)="changePage(page - 1)"
-            aria-label="Trang trước"
-          >
-            ←
-          </button>
+      <!-- PREVIOUS -->
+      <button
+        type="button"
+        class="pagination-btn"
+        [disabled]="page <= 1"
+        (click)="changePage(page - 1)"
+        aria-label="Trang trước"
+      >
+        ←
+      </button>
 
-          <!-- PAGE NUMBERS -->
-          <div class="pagination-pages">
-            @for (
-              item of paginationItems;
-              track $index
-            ) {
-              @if (item === 'dots') {
-                <span class="pagination-dots">...</span>
-              } @else {
-                <button
-                  type="button"
-                  class="pagination-btn"
-                  [class.active]="item === page"
-                  [disabled]="loading()"
-                  (click)="changePage(item)"
-                >
-                  {{ item }}
-                </button>
-              }
-            }
-          </div>
-
-          <!-- NEXT -->
-          <button
-            type="button"
-            class="pagination-btn"
-            [disabled]="page === totalPages || loading()"
-            (click)="changePage(page + 1)"
-            aria-label="Trang tiếp theo"
-          >
-            →
-          </button>
-
-        </div>
+      <!-- PAGE NUMBERS -->
+      <div class="pagination-pages">
+        @for (
+          item of paginationItems;
+          track $index
+        ) {
+          @if (item === 'dots') {
+            <span class="pagination-dots">...</span>
+          } @else {
+            <button
+              type="button"
+              class="pagination-btn"
+              [class.active]="item === page"
+              (click)="changePage(item)"
+            >
+              {{ item }}
+            </button>
+          }
+        }
       </div>
-    }
+
+      <!-- NEXT -->
+      <button
+        type="button"
+        class="pagination-btn"
+        [disabled]="page >= totalPages"
+        (click)="changePage(page + 1)"
+        aria-label="Trang tiếp theo"
+      >
+        →
+      </button>
+
+    </div>
+  </div>
+}
 
   }
 
@@ -401,7 +396,7 @@
             class="close-btn"
             type="button"
             (click)="closeModal()"
-            [disabled]="submitting()"
+          [disabled]="saveLoading()"
             aria-label="Đóng"
           >
             <svg
@@ -491,21 +486,24 @@
             class="cancel-btn"
             type="button"
             (click)="closeModal()"
-            [disabled]="submitting()"
+             (click)="save()"
+  [disabled]="saveLoading()"
           >
             Hủy
           </button>
 
-          <button
-            class="save-btn"
-            type="button"
-            (click)="save()"
-            [disabled]="submitting()"
-          >
-            {{ submitting()
-              ? 'Đang lưu...'
-              : 'Lưu' }}
-          </button>
+   <button
+  class="save-btn"
+  type="button"
+  (click)="save()"
+  [disabled]="saveLoading()"
+>
+   {{
+    saveLoading()
+      ? (modal === 'add' ? 'Đang thêm...' : 'Đang cập nhật...')
+      : (modal === 'add' ? 'Thêm danh mục' : 'Lưu thay đổi')
+  }}
+</button>
         </div>
 
       </div>
@@ -559,21 +557,34 @@
             class="cancel-btn"
             type="button"
             (click)="cancelDelete()"
-            [disabled]="deleting()"
+             [disabled]="deleteLoading()"
           >
             Hủy
           </button>
 
-          <button
-            class="confirm-delete"
-            type="button"
-            (click)="confirmDelete()"
-            [disabled]="deleting()"
-          >
-            {{ deleting()
-              ? 'Đang xóa...'
-              : 'Xóa' }}
-          </button>
+        <button
+  class="confirm-delete"
+  type="button"
+  (click)="confirmDelete()"
+  [disabled]="deleteLoading()"
+>
+  {{
+    deleting()
+      ? 'Đang Xóa...'
+      : refreshingAfterMutation()
+        ? 'Đang xóa...'
+        : loading() || !hasLoadedCategories()
+          ? 'Đang Xóa...'
+          : 'Xóa'
+  }}
+</button>
+<!-- <div style="color: #ff5c00; padding: 10px;">
+  <p>SSR Ready: {{ ssrReady() }}</p>
+  <p>Has Loaded: {{ hasLoadedCategories() }}</p>
+  <p>Category Loading: {{ loading() }}</p>
+  <p>Deleting: {{ deleting() }}</p>
+  <p>Delete Loading: {{ deleteLoading() }}</p>
+</div> -->
         </div>
 
       </div>

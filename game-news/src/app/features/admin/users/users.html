@@ -119,13 +119,13 @@
           ></path>
         </svg>
 
-        <input
-          [(ngModel)]="search"
-          (ngModelChange)="onSearch()"
-          type="text"
-          placeholder="Tìm username, email..."
-          aria-label="Tìm kiếm người dùng"
-        />
+    <input
+  [(ngModel)]="search"
+  (keyup.enter)="onSearch()"
+  type="text"
+  placeholder="Tìm username, email..."
+  aria-label="Tìm kiếm người dùng"
+/>
 
         @if (search) {
           <button
@@ -152,7 +152,13 @@
 
     </div>
 
-
+<!-- SUCCESS MESSAGE -->
+@if (visibleSuccessMessage(); as message) {
+  <div class="success-message" role="status">
+    <span class="message-icon">✓</span>
+    {{ message }}
+  </div>
+}
     <!-- =====================================================
          ROLE FILTER
          ===================================================== -->
@@ -250,29 +256,25 @@
 
      <tbody>
 
-  @if (loading) {
+@if (showTableLoading()) {
 
     <!-- TABLE LOADING -->
 
-    <tr>
-      <td colspan="6" class="table-loading">
-
-        <div
-          class="table-loading-content"
-          role="status"
-          aria-label="Đang tải người dùng"
-        >
-
-          <div class="loading-dots">
-            <span></span>
-            <span></span>
-            <span></span>
-          </div>
-
-        </div>
-
-      </td>
-    </tr>
+   <tr>
+  <td colspan="6" class="table-loading">
+    <div
+      class="table-loading-content"
+      role="status"
+      aria-label="Đang tải danh sách người dùng"
+    >
+      <div class="loading-dots">
+        <span></span>
+        <span></span>
+        <span></span>
+      </div>
+    </div>
+  </td>
+</tr>
 
   } @else {
 
@@ -347,13 +349,20 @@
           <span
             class="status-badge"
             [class.status-active]="user.status === 'active'"
-            [class.status-banned]="user.status !== 'active'"
+            [class.status-banned]="user.status === 'banned'"
+              [class.pending_verification]="user.status === 'pending_verification'"
           >
 
             @if (user.status === 'active') {
               Hoạt động
-            } @else {
+            } 
+            @else if(user.status === 'banned') {
               Bị cấm
+            }
+
+            
+            @else if(user.status === 'pending_verification') {
+              Chờ xác minh
             }
 
           </span>
@@ -1172,18 +1181,20 @@
           <button
             type="button"
             class="cancel-button"
+    [disabled]="submitting || refreshingAfterMutation()"
             (click)="closeEdit()"
           >
             Hủy
           </button>
 
-          <button
-            type="button"
-            class="save-button"
-            (click)="confirmEdit()"
-          >
-            Lưu thay đổi
-          </button>
+         <button
+  type="button"
+  class="save-button"
+  [disabled]="submitting || deleting || refreshingAfterMutation()"
+  (click)="confirmEdit()"
+>
+    {{ submitting || refreshingAfterMutation() ? 'Đang cập nhật...' : 'Lưu thay đổi' }}
+</button>
 
         </div>
 
@@ -1261,18 +1272,21 @@
           <button
             type="button"
             class="cancel-delete"
+           [disabled]="deleting || refreshingAfterMutation()"
             (click)="closeDelete()"
           >
             Hủy
           </button>
 
-          <button
-            type="button"
-            class="confirm-delete"
-            (click)="confirmDelete()"
-          >
-            Xóa
-          </button>
+      <button
+  type="button"
+  class="confirm-delete"
+ 
+  [disabled]="deleting || submitting || refreshingAfterMutation()"
+  (click)="confirmDelete()"
+>
+   {{ deleting || refreshingAfterMutation() ? 'Đang xóa...' : 'Xóa' }}
+</button>
 
         </div>
 

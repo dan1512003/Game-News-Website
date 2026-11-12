@@ -1,4 +1,6 @@
-
+/* ============================================================
+   SEARCH PAGE
+   ============================================================ */
 
 .search-page {
   width: 100%;
@@ -9,7 +11,85 @@
   color: #f0ede8;
 }
 
+/* ============================================================
+   FULL PAGE LOADING / ERROR
+   ============================================================ */
 
+.full-page-state {
+  display: flex;
+  min-height: 70vh;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 48px 20px;
+  color: #f0ede8;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.full-page-state h3 {
+  margin: 20px 0 0;
+  color: #f0ede8;
+  font-family: var(--font-display, sans-serif);
+  font-size: 20px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.full-page-state p {
+  max-width: 460px;
+  margin: 8px 0 0;
+  color: #6b6560;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.loading-spinner {
+  width: 42px;
+  height: 42px;
+  border: 3px solid #29231f;
+  border-top-color: #ff5c00;
+  border-radius: 50%;
+  animation: search-spin 0.8s linear infinite;
+}
+
+@keyframes search-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.state-icon {
+  display: flex;
+  width: 58px;
+  height: 58px;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+  color: #ff5c00;
+  background: rgba(255, 92, 0, 0.08);
+  border: 1px solid rgba(255, 92, 0, 0.3);
+  border-radius: 50%;
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.state-code {
+  margin-top: 12px;
+  color: #ff5c00;
+  font-family: var(--font-mono, monospace);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.full-page-state.error-state {
+  border: 0;
+}
+
+/* ============================================================
+   HEADER
+   ============================================================ */
 
 .search-header {
   margin-bottom: 32px;
@@ -63,7 +143,9 @@
   color: #ff5c00;
 }
 
-
+/* ============================================================
+   SEARCH FORM
+   ============================================================ */
 
 .search-form {
   display: flex;
@@ -128,7 +210,9 @@
   background: #e05200;
 }
 
-
+/* ============================================================
+   CONTENT LAYOUT
+   ============================================================ */
 
 .content-grid {
   display: grid;
@@ -142,7 +226,9 @@
   min-width: 0;
 }
 
-
+/* ============================================================
+   CATEGORY
+   ============================================================ */
 
 .category-wrapper {
   display: flex;
@@ -194,8 +280,9 @@
   border-color: #ff5c00;
 }
 
-
-
+/* ============================================================
+   ARTICLE LIST
+   ============================================================ */
 
 .article-list {
   width: 100%;
@@ -216,8 +303,6 @@
 .article-item:hover {
   text-decoration: none;
 }
-
-
 
 .article-image {
   position: relative;
@@ -242,8 +327,6 @@
   opacity: 0.9;
   transform: scale(1.05);
 }
-
-
 
 .article-info {
   display: flex;
@@ -333,6 +416,9 @@
   color: #4a4540;
 }
 
+/* ============================================================
+   PAGINATION
+   ============================================================ */
 
 .pagination {
   display: flex;
@@ -340,19 +426,6 @@
   justify-content: center;
   gap: 6px;
   margin-top: 28px;
-}
-
-.pagination-dots {
-  display: flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: #6b6560;
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  user-select: none;
 }
 
 .pagination-button {
@@ -368,12 +441,15 @@
   cursor: pointer;
   font-family: var(--font-mono, monospace);
   font-size: 11px;
+  text-decoration: none;
   transition: all 0.2s ease;
+  box-sizing: border-box;
 }
 
-.pagination-button:hover:not(:disabled) {
+.pagination-button:hover:not(.disabled):not(.active) {
   color: #f0ede8;
   border-color: #3a3530;
+  text-decoration: none;
 }
 
 .pagination-button.active {
@@ -382,12 +458,27 @@
   border-color: #ff5c00;
 }
 
-.pagination-button:disabled {
+.pagination-button.disabled {
   opacity: 0.3;
   cursor: not-allowed;
 }
 
+.pagination-dots {
+  display: flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #6b6560;
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  user-select: none;
+}
 
+/* ============================================================
+   EMPTY STATE
+   ============================================================ */
 
 .empty-state {
   display: flex;
@@ -431,7 +522,35 @@
   line-height: 1.6;
 }
 
+/* ============================================================
+   ERROR STATE
+   ============================================================ */
 
+.error-state {
+  border-color: rgba(255, 92, 0, 0.2);
+}
+
+.error-icon {
+  color: #ff5c00;
+  background: rgba(255, 92, 0, 0.08);
+  border-color: rgba(255, 92, 0, 0.3);
+  border-radius: 50%;
+  font-size: 28px;
+  font-weight: 900;
+}
+
+.error-code {
+  margin-bottom: 12px;
+  color: #ff5c00;
+  font-family: var(--font-mono, monospace);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+/* ============================================================
+   TRENDING SIDEBAR
+   ============================================================ */
 
 .trending-sidebar {
   width: 300px;
@@ -553,10 +672,18 @@
   font-size: 9px;
 }
 
+.sidebar-message {
+  padding: 20px 0;
+  color: #6b6560;
+  font-size: 12px;
+  text-align: center;
+}
 
+/* ============================================================
+   RESPONSIVE
+   ============================================================ */
 
 @media (max-width: 1100px) {
-
   .content-grid {
     grid-template-columns: minmax(0, 1fr) 260px;
     gap: 24px;
@@ -581,11 +708,7 @@
   }
 }
 
-
-
-
 @media (max-width: 900px) {
-
   .search-page {
     padding-top: 32px;
   }
@@ -621,11 +744,7 @@
   }
 }
 
-
-
-
 @media (max-width: 768px) {
-
   .search-page {
     padding: 30px 16px 40px;
   }
@@ -641,9 +760,6 @@
   .search-description {
     font-size: 13px;
   }
-
-
-
 
   .search-form {
     max-width: none;
@@ -665,9 +781,6 @@
     font-size: 12px;
   }
 
-
-
-
   .content-grid {
     display: flex;
     flex-direction: column;
@@ -684,9 +797,6 @@
     width: 100%;
     order: 2;
   }
-
-
-
 
   .article-item {
     grid-template-columns: 150px minmax(0, 1fr);
@@ -706,9 +816,6 @@
   .article-meta {
     margin-top: 9px;
   }
-
-
-
 
   .sidebar-title {
     margin-bottom: 16px;
@@ -742,19 +849,13 @@
     margin-top: 7px;
   }
 
-
-
   .empty-state {
     min-height: 260px;
     padding: 48px 20px;
   }
 }
 
-
-
-
 @media (max-width: 600px) {
-
   .search-page {
     padding: 26px 12px 36px;
   }
@@ -791,10 +892,7 @@
   }
 }
 
-
-
 @media (max-width: 480px) {
-
   .search-page {
     padding: 24px 12px 32px;
   }
@@ -811,9 +909,6 @@
     font-size: 12px;
   }
 
-
-
-
   .search-form {
     display: grid;
     grid-template-columns: 1fr;
@@ -829,9 +924,6 @@
     width: 100%;
     min-height: 42px;
   }
-
-
-
 
   .article-item {
     grid-template-columns: 105px minmax(0, 1fr);
@@ -867,8 +959,6 @@
     display: none;
   }
 
-
-
   .content-grid {
     gap: 32px;
   }
@@ -903,8 +993,6 @@
     font-size: 8px;
   }
 
-
-
   .pagination {
     gap: 4px;
     margin-top: 22px;
@@ -916,7 +1004,10 @@
     font-size: 10px;
   }
 
-
+  .pagination-dots {
+    width: 24px;
+    height: 32px;
+  }
 
   .empty-state {
     min-height: 240px;
@@ -929,5 +1020,9 @@
 
   .empty-state p {
     font-size: 12px;
+  }
+
+  .error-code {
+    font-size: 26px;
   }
 }

@@ -12,8 +12,6 @@ import {
 
   LogoutResponse,
 
-  RefreshResponse,
-
   RegisterRequest,
   RegisterResponse,
 
@@ -25,8 +23,6 @@ import {
   ChangePasswordRequest,
   ChangePasswordResponse,
 
-
-
   RequestPasswordResetRequest,
   RequestPasswordResetResponse,
 
@@ -37,17 +33,23 @@ import {
   ResetPasswordResponse,
 } from '../../shared/models/auth/auth.model';
 
+// =====================================================
+// RESTORE USER
+// =====================================================
+
 export const restoreUser = createAction(
   '[Auth] Restore User',
-  props<{ user: UserLogin | null }>(),
+  props<{
+    user: UserLogin | null;
+  }>(),
 );
+
 // =====================================================
 // REGISTER
 // =====================================================
 
 export const register = createAction(
   '[Auth] Register',
-
   props<{
     data: RegisterRequest;
   }>(),
@@ -55,7 +57,6 @@ export const register = createAction(
 
 export const registerSuccess = createAction(
   '[Auth] Register Success',
-
   props<{
     response: RegisterResponse;
   }>(),
@@ -63,12 +64,10 @@ export const registerSuccess = createAction(
 
 export const registerFailure = createAction(
   '[Auth] Register Failure',
-
   props<{
     error: ApiErrorResponse;
   }>(),
 );
-
 
 // =====================================================
 // LOGIN
@@ -76,7 +75,6 @@ export const registerFailure = createAction(
 
 export const login = createAction(
   '[Auth] Login',
-
   props<{
     data: LoginRequest;
   }>(),
@@ -84,7 +82,6 @@ export const login = createAction(
 
 export const loginSuccess = createAction(
   '[Auth] Login Success',
-
   props<{
     response: LoginResponse;
   }>(),
@@ -92,37 +89,10 @@ export const loginSuccess = createAction(
 
 export const loginFailure = createAction(
   '[Auth] Login Failure',
-
   props<{
     error: ApiErrorResponse;
   }>(),
 );
-
-
-// =====================================================
-// REFRESH
-// =====================================================
-
-export const refresh = createAction(
-  '[Auth] Refresh',
-);
-
-export const refreshSuccess = createAction(
-  '[Auth] Refresh Success',
-
-  props<{
-    response: RefreshResponse;
-  }>(),
-);
-
-export const refreshFailure = createAction(
-  '[Auth] Refresh Failure',
-
-  props<{
-    error: ApiErrorResponse;
-  }>(),
-);
-
 
 // =====================================================
 // LOGOUT
@@ -134,7 +104,6 @@ export const logout = createAction(
 
 export const logoutSuccess = createAction(
   '[Auth] Logout Success',
-
   props<{
     response: LogoutResponse;
   }>(),
@@ -142,12 +111,10 @@ export const logoutSuccess = createAction(
 
 export const logoutFailure = createAction(
   '[Auth] Logout Failure',
-
   props<{
     error: ApiErrorResponse;
   }>(),
 );
-
 
 // =====================================================
 // INITIALIZE / RESET
@@ -161,7 +128,6 @@ export const resetAuth = createAction(
   '[Auth] Reset Auth',
 );
 
-
 // =====================================================
 // GET CURRENT USER
 // =====================================================
@@ -172,7 +138,6 @@ export const getMe = createAction(
 
 export const getMeSuccess = createAction(
   '[Auth] Get Me Success',
-
   props<{
     user: UserLogin;
   }>(),
@@ -180,12 +145,10 @@ export const getMeSuccess = createAction(
 
 export const getMeFailure = createAction(
   '[Auth] Get Me Failure',
-
   props<{
     error: ApiErrorResponse;
   }>(),
 );
-
 
 // =====================================================
 // CLEAR FLAGS / ERROR
@@ -203,14 +166,12 @@ export const clearAuthError = createAction(
   '[Auth] Clear Auth Error',
 );
 
-
 // =====================================================
 // UPDATE USERNAME
 // =====================================================
 
 export const updateUsername = createAction(
   '[Auth] Update Username',
-
   props<{
     data: UpdateUsernameRequest;
   }>(),
@@ -218,7 +179,6 @@ export const updateUsername = createAction(
 
 export const updateUsernameSuccess = createAction(
   '[Auth] Update Username Success',
-
   props<{
     response: UpdateUsernameResponse;
   }>(),
@@ -226,12 +186,10 @@ export const updateUsernameSuccess = createAction(
 
 export const updateUsernameFailure = createAction(
   '[Auth] Update Username Failure',
-
   props<{
     error: ApiErrorResponse;
   }>(),
 );
-
 
 // =====================================================
 // CHANGE PASSWORD
@@ -239,7 +197,6 @@ export const updateUsernameFailure = createAction(
 
 export const changePassword = createAction(
   '[Auth] Change Password',
-
   props<{
     data: ChangePasswordRequest;
   }>(),
@@ -247,7 +204,6 @@ export const changePassword = createAction(
 
 export const changePasswordSuccess = createAction(
   '[Auth] Change Password Success',
-
   props<{
     response: ChangePasswordResponse;
   }>(),
@@ -255,13 +211,10 @@ export const changePasswordSuccess = createAction(
 
 export const changePasswordFailure = createAction(
   '[Auth] Change Password Failure',
-
   props<{
     error: ApiErrorResponse;
   }>(),
 );
-
-
 
 // =====================================================
 // REQUEST PASSWORD RESET
@@ -269,7 +222,6 @@ export const changePasswordFailure = createAction(
 
 export const requestPasswordReset = createAction(
   '[Auth] Request Password Reset',
-
   props<{
     data: RequestPasswordResetRequest;
   }>(),
@@ -277,7 +229,6 @@ export const requestPasswordReset = createAction(
 
 export const requestPasswordResetSuccess = createAction(
   '[Auth] Request Password Reset Success',
-
   props<{
     response: RequestPasswordResetResponse;
   }>(),
@@ -285,12 +236,10 @@ export const requestPasswordResetSuccess = createAction(
 
 export const requestPasswordResetFailure = createAction(
   '[Auth] Request Password Reset Failure',
-
   props<{
     error: ApiErrorResponse;
   }>(),
 );
-
 
 // =====================================================
 // VERIFY PASSWORD RESET OTP
@@ -298,7 +247,6 @@ export const requestPasswordResetFailure = createAction(
 
 export const verifyPasswordResetOtp = createAction(
   '[Auth] Verify Password Reset OTP',
-
   props<{
     data: VerifyPasswordResetOtpRequest;
   }>(),
@@ -306,7 +254,6 @@ export const verifyPasswordResetOtp = createAction(
 
 export const verifyPasswordResetOtpSuccess = createAction(
   '[Auth] Verify Password Reset OTP Success',
-
   props<{
     response: VerifyPasswordResetOtpResponse;
   }>(),
@@ -314,12 +261,10 @@ export const verifyPasswordResetOtpSuccess = createAction(
 
 export const verifyPasswordResetOtpFailure = createAction(
   '[Auth] Verify Password Reset OTP Failure',
-
   props<{
     error: ApiErrorResponse;
   }>(),
 );
-
 
 // =====================================================
 // RESET PASSWORD
@@ -327,7 +272,6 @@ export const verifyPasswordResetOtpFailure = createAction(
 
 export const resetPassword = createAction(
   '[Auth] Reset Password',
-
   props<{
     data: ResetPasswordRequest;
   }>(),
@@ -335,7 +279,6 @@ export const resetPassword = createAction(
 
 export const resetPasswordSuccess = createAction(
   '[Auth] Reset Password Success',
-
   props<{
     response: ResetPasswordResponse;
   }>(),
@@ -343,7 +286,6 @@ export const resetPasswordSuccess = createAction(
 
 export const resetPasswordFailure = createAction(
   '[Auth] Reset Password Failure',
-
   props<{
     error: ApiErrorResponse;
   }>(),

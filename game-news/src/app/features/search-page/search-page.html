@@ -1,68 +1,99 @@
 
-<main class="search-page">
-
-  <div class="search-header">
-    <div class="eyebrow">
-      <span class="eyebrow-line"></span>
-      <span class="eyebrow-text">Khám phá GameZone</span>
-    </div>
-
-    <h1>Kết quả tìm kiếm</h1>
-
-    @if (query) {
-      <p class="search-description">
-        Tìm thấy
-        <span class="result-count">{{ matchingArticles.length }}</span>
-        bài viết cho
-        <span class="query-text">“{{ query }}”</span>
-      </p>
-    }
+@if (pageLoading()) {
+  <div
+    class="full-page-state"
+    role="status"
+    aria-live="polite"
+  >
+    <div class="loading-spinner"></div>
+    <h3>Đang tải dữ liệu</h3>
+    <p>Vui lòng chờ trong giây lát...</p>
   </div>
+} @else if (pageError(); as error) {
+  <div
+    class="full-page-state error-state"
+    role="alert"
+    aria-live="assertive"
+  >
+    <div class="state-icon error-icon">!</div>
 
-  <form class="search-form" (ngSubmit)="search()">
-    <div class="search-input-wrapper">
-      <svg
-        class="search-icon"
-        width="19"
-        height="19"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-      >
-        <circle cx="11" cy="11" r="8" />
-        <path d="m21 21-4.35-4.35" />
-      </svg>
-
-      <input
-        type="text"
-        [(ngModel)]="draft"
-        name="search"
-        aria-label="Nhập từ khóa tìm kiếm"
-        placeholder="Tìm kiếm tin tức..."
-      />
+    <div class="state-code">
+      {{ error.status ?? 'ERROR' }}
     </div>
 
-    <button type="submit" class="search-button">
-      Tìm kiếm
-    </button>
-  </form>
+    <h3>Không thể tải dữ liệu</h3>
 
-  <div class="content-grid">
-    <section class="results-section">
+    <p>{{ error.message }}</p>
+  </div>
+} @else {
+  <main class="search-page">
 
-      @if (loading()) {
-        <div class="empty-state">
-          <h2>Đang tải bài viết...</h2>
-          <p>Vui lòng chờ trong giây lát.</p>
-        </div>
-      } @else if (error()) {
-        <div class="empty-state">
-          <h2>Không thể tải bài viết</h2>
-          <p>Đã xảy ra lỗi khi tải dữ liệu. Vui lòng thử lại sau.</p>
-        </div>
-      } @else {
+    <!-- HEADER -->
+    <div class="search-header">
+      <div class="eyebrow">
+        <span class="eyebrow-line"></span>
+        <span class="eyebrow-text">Khám phá GameZone</span>
+      </div>
 
+      <h1>Kết quả tìm kiếm</h1>
+
+      @if (query) {
+        <p class="search-description">
+          Tìm thấy
+          <span class="result-count">
+            {{ matchingArticles.length }}
+          </span>
+          bài viết cho
+          <span class="query-text">
+            “{{ query }}”
+          </span>
+        </p>
+      }
+    </div>
+
+    <!-- SEARCH FORM -->
+    <form
+      class="search-form"
+      (ngSubmit)="search()"
+    >
+      <div class="search-input-wrapper">
+        <svg
+          class="search-icon"
+          width="19"
+          height="19"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.35-4.35" />
+        </svg>
+
+        <input
+          type="text"
+          [(ngModel)]="draft"
+          name="search"
+          aria-label="Nhập từ khóa tìm kiếm"
+          placeholder="Tìm kiếm tin tức..."
+        />
+      </div>
+
+      <button
+        type="submit"
+        class="search-button"
+      >
+        Tìm kiếm
+      </button>
+    </form>
+
+    <!-- CONTENT -->
+    <div class="content-grid">
+
+      <!-- SEARCH RESULTS -->
+      <section class="results-section">
+
+        <!-- CATEGORY FILTER -->
         @if (matchingArticles.length > 0) {
           <div class="category-wrapper">
             @for (
@@ -81,6 +112,7 @@
           </div>
         }
 
+        <!-- ARTICLE LIST -->
         @if (paginatedArticles.length > 0) {
           <div class="article-list">
             @for (
@@ -89,7 +121,7 @@
             ) {
               <a
                 class="article-item"
-                [routerLink]="articleUrl(article)"
+                [href]="articleUrl(article)"
               >
                 <div class="article-image">
                   <img
@@ -136,28 +168,50 @@
             }
           </div>
 
+          <!-- PAGINATION -->
           @if (totalPages > 1) {
-            <nav class="pagination" aria-label="Phân trang">
+            <nav
+              class="pagination"
+              aria-label="Phân trang"
+            >
 
-              <button
-                type="button"
-                class="pagination-button"
-                aria-label="Trang trước"
-                [disabled]="isFirstPage()"
-                (click)="goTo(page - 1)"
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
+              <!-- PREVIOUS -->
+              @if (!isFirstPage()) {
+                <a
+                  class="pagination-button"
+                  [href]="pageUrl(page - 1)"
+                  aria-label="Trang trước"
                 >
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </button>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </a>
+              } @else {
+                <span
+                  class="pagination-button disabled"
+                  aria-disabled="true"
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                </span>
+              }
 
+              <!-- PAGE NUMBERS -->
               @for (
                 pageNumber of paginationPages;
                 track $index
@@ -169,45 +223,65 @@
                   >
                     ...
                   </span>
-                } @else {
-                  <button
-                    type="button"
-                    class="pagination-button"
-                    [class.active]="page === pageNumber"
-                    [attr.aria-current]="
-                      page === pageNumber ? 'page' : null
-                    "
+                } @else if (page === pageNumber) {
+                  <span
+                    class="pagination-button active"
+                    aria-current="page"
                     [attr.aria-label]="'Trang ' + pageNumber"
-                    (click)="goTo(+pageNumber)"
                   >
                     {{ pageNumber }}
-                  </button>
+                  </span>
+                } @else {
+                  <a
+                    class="pagination-button"
+                    [href]="pageUrl(+pageNumber)"
+                    [attr.aria-label]="'Trang ' + pageNumber"
+                  >
+                    {{ pageNumber }}
+                  </a>
                 }
               }
 
-              <button
-                type="button"
-                class="pagination-button"
-                aria-label="Trang tiếp theo"
-                [disabled]="isLastPage()"
-                (click)="goTo(page + 1)"
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
+              <!-- NEXT -->
+              @if (!isLastPage()) {
+                <a
+                  class="pagination-button"
+                  [href]="pageUrl(page + 1)"
+                  aria-label="Trang tiếp theo"
                 >
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              </button>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path d="m9 18 6-6-6-6" />
+                  </svg>
+                </a>
+              } @else {
+                <span
+                  class="pagination-button disabled"
+                  aria-disabled="true"
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path d="m9 18 6-6-6-6" />
+                  </svg>
+                </span>
+              }
 
             </nav>
           }
-
         } @else {
+          <!-- EMPTY STATE -->
           <div class="empty-state">
             <div class="empty-icon">
               <svg
@@ -240,58 +314,54 @@
             </p>
           </div>
         }
-      }
+      </section>
 
-    </section>
-
-    <aside class="trending-sidebar">
-      <div class="sidebar-title">
-        <span class="sidebar-line"></span>
-        <span>Đang thịnh hành</span>
-      </div>
-
-      @if (trendingLoading()) {
-        <p class="sidebar-message">
-          Đang tải tin thịnh hành...
-        </p>
-      } @else if (trending.length === 0) {
-        <p class="sidebar-message">
-          Chưa có tin thịnh hành.
-        </p>
-      } @else {
-        <div class="trending-list">
-          @for (
-            article of trending;
-            track trackArticle($index, article)
-          ) {
-            <a
-              class="trending-item"
-              [routerLink]="articleUrl(article)"
-            >
-              <div class="trending-image">
-                <img
-                  [src]="article.image"
-                  [alt]="article.title"
-                  loading="lazy"
-                />
-              </div>
-
-              <div class="trending-info">
-                <span class="trending-category">
-                  {{ article.category }}
-                </span>
-
-                <h3>{{ article.title }}</h3>
-
-                <span class="trending-date">
-                  {{ article.date }}
-                </span>
-              </div>
-            </a>
-          }
+      <!-- TRENDING SIDEBAR -->
+      <aside class="trending-sidebar">
+        <div class="sidebar-title">
+          <span class="sidebar-line"></span>
+          <span>Đang thịnh hành</span>
         </div>
-      }
 
-    </aside>
-  </div>
-</main>
+        @if (trending.length > 0) {
+          <div class="trending-list">
+            @for (
+              article of trending;
+              track trackArticle($index, article)
+            ) {
+              <a
+                class="trending-item"
+                [href]="articleUrl(article)"
+              >
+                <div class="trending-image">
+                  <img
+                    [src]="article.image"
+                    [alt]="article.title"
+                    loading="lazy"
+                  />
+                </div>
+
+                <div class="trending-info">
+                  <span class="trending-category">
+                    {{ article.category }}
+                  </span>
+
+                  <h3>{{ article.title }}</h3>
+
+                  <span class="trending-date">
+                    {{ article.date }}
+                  </span>
+                </div>
+              </a>
+            }
+          </div>
+        } @else {
+          <p class="sidebar-message">
+            Chưa có tin thịnh hành.
+          </p>
+        }
+      </aside>
+
+    </div>
+  </main>
+}

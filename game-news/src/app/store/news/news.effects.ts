@@ -16,6 +16,7 @@ import {
   mergeMap,
   of,
   switchMap,
+  tap,
   timer,
 } from 'rxjs';
 
@@ -30,12 +31,39 @@ import {
 import { ApiErrorResponse } from '../../shared/models/auth/auth.model';
 
 // ============================================================
+// DEBUG LOGGER
+// ============================================================
+
+const DEBUG_NEWS = true;
+
+function newsLog(title: string, data?: unknown): void {
+  if (!DEBUG_NEWS) return;
+
+  console.groupCollapsed(
+    `%c[NEWS EFFECT] ${title}`,
+    'color: #ff5c00; font-weight: bold;',
+  );
+
+  if (data !== undefined) {
+    console.log(data);
+  }
+
+  console.groupEnd();
+}
+
+// ============================================================
 // ERROR HANDLER
 // ============================================================
 
 function toApiError(error: unknown): ApiErrorResponse {
   if (error instanceof HttpErrorResponse) {
-    // Backend tắt hoặc mất kết nối
+    newsLog('HTTP ERROR', {
+      status: error.status,
+      statusText: error.statusText,
+      url: error.url,
+      error: error.error,
+    });
+
     if (error.status === 0) {
       return {
         statusCode: 0,
@@ -76,6 +104,8 @@ function toApiError(error: unknown): ApiErrorResponse {
     };
   }
 
+  newsLog('UNKNOWN ERROR', error);
+
   return {
     statusCode: 500,
     message:
@@ -87,6 +117,10 @@ function toApiError(error: unknown): ApiErrorResponse {
     path: '',
   };
 }
+
+// ============================================================
+// EFFECTS
+// ============================================================
 
 @Injectable()
 export class NewsEffects {
@@ -101,77 +135,130 @@ export class NewsEffects {
     this.actions$.pipe(
       ofType(NewsActions.loadNewsDashboardStats),
 
+      tap(() => newsLog('LOAD DASHBOARD STATS - START')),
+
       exhaustMap(() =>
         this.newsService.getDashboardStats().pipe(
+          tap((stats) =>
+            newsLog('DASHBOARD STATS RESPONSE', stats),
+          ),
+
           map((stats) =>
             NewsActions.loadNewsDashboardStatsSuccess({
               stats,
             }),
           ),
 
-          catchError((error: unknown) =>
-            of(
-              NewsActions.loadNewsDashboardStatsFailure({
-                error: toApiError(error),
-              }),
-            ),
+          tap((action) =>
+            newsLog('DASHBOARD STATS SUCCESS ACTION', action),
           ),
+
+          catchError((error: unknown) => {
+            const apiError = toApiError(error);
+
+            newsLog('DASHBOARD STATS FAILURE', apiError);
+
+            return of(
+              NewsActions.loadNewsDashboardStatsFailure({
+                error: apiError,
+              }),
+            );
+          }),
         ),
       ),
     ),
   );
 
   // ============================================================
-  // LOAD LIST
+  // LOAD NEWS LIST
   // ============================================================
 
   loadNews$ = createEffect(() =>
     this.actions$.pipe(
       ofType(NewsActions.loadNews),
 
+      tap(({ query }) =>
+        newsLog('LOAD NEWS - START', query),
+      ),
+
       switchMap(({ query }) =>
         this.newsService.getAll(query).pipe(
+          tap((response) =>
+            newsLog('NEWS API RESPONSE', {
+              response,
+              isUndefined: response === undefined,
+              isNull: response === null,
+              hasItems: Array.isArray(response?.items),
+              itemsLength: response?.items?.length,
+              total: response?.total,
+              page: response?.page,
+              limit: response?.limit,
+              totalPages: response?.totalPages,
+              counts: response?.counts,
+            }),
+          ),
+
           map((response) =>
             NewsActions.loadNewsSuccess({
               response,
             }),
           ),
 
-          catchError((error: unknown) =>
-            of(
-              NewsActions.loadNewsFailure({
-                error: toApiError(error),
-              }),
-            ),
+          tap((action) =>
+            newsLog('LOAD NEWS SUCCESS ACTION', action),
           ),
+
+          catchError((error: unknown) => {
+            const apiError = toApiError(error);
+
+            newsLog('LOAD NEWS FAILURE', apiError);
+
+            return of(
+              NewsActions.loadNewsFailure({
+                error: apiError,
+              }),
+            );
+          }),
         ),
       ),
     ),
   );
 
   // ============================================================
-  // LOAD DETAIL
+  // LOAD NEWS DETAIL
   // ============================================================
 
   loadNewsById$ = createEffect(() =>
     this.actions$.pipe(
       ofType(NewsActions.loadNewsById),
 
+      tap(({ id }) =>
+        newsLog('LOAD NEWS DETAIL - START', { id }),
+      ),
+
       switchMap(({ id }) =>
         this.newsService.getById(id).pipe(
+          tap((news) =>
+            newsLog('NEWS DETAIL RESPONSE', news),
+          ),
+
           map((news) =>
             NewsActions.loadNewsByIdSuccess({
               news,
             }),
           ),
 
-          catchError((error: unknown) =>
-            of(
+          catchError((error: unknown) => {
+            const apiError = toApiError(error);
+
+            newsLog('LOAD NEWS DETAIL FAILURE', apiError);
+
+            return of(
               NewsActions.loadNewsByIdFailure({
-                error: toApiError(error),
+                error: apiError,
               }),
-            ),
-          ),
+            );
+          }),
         ),
       ),
     ),
@@ -185,23 +272,35 @@ export class NewsEffects {
     this.actions$.pipe(
       ofType(NewsActions.createNews),
 
+      tap(({ dto }) =>
+        newsLog('CREATE NEWS - START', dto),
+      ),
+
       mergeMap(({ dto, file, blockImages }) =>
         this.newsService
           .create(dto, file, blockImages)
           .pipe(
+            tap((news) =>
+              newsLog('CREATE NEWS RESPONSE', news),
+            ),
+
             map((news) =>
               NewsActions.createNewsSuccess({
                 news,
               }),
             ),
 
-            catchError((error: unknown) =>
-              of(
+            catchError((error: unknown) => {
+              const apiError = toApiError(error);
+
+              newsLog('CREATE NEWS FAILURE', apiError);
+
+              return of(
                 NewsActions.createNewsFailure({
-                  error: toApiError(error),
+                  error: apiError,
                 }),
-              ),
-            ),
+              );
+            }),
           ),
       ),
     ),
@@ -215,48 +314,69 @@ export class NewsEffects {
     this.actions$.pipe(
       ofType(NewsActions.updateNews),
 
+      tap(({ id, dto }) =>
+        newsLog('UPDATE NEWS - START', { id, dto }),
+      ),
+
       mergeMap(({ id, dto, file, blockImages }) =>
         this.newsService
           .update(id, dto, file, blockImages)
           .pipe(
+            tap((news) =>
+              newsLog('UPDATE NEWS RESPONSE', news),
+            ),
+
             map((news) =>
               NewsActions.updateNewsSuccess({
                 news,
               }),
             ),
 
-            catchError((error: unknown) =>
-              of(
+            catchError((error: unknown) => {
+              const apiError = toApiError(error);
+
+              newsLog('UPDATE NEWS FAILURE', apiError);
+
+              return of(
                 NewsActions.updateNewsFailure({
-                  error: toApiError(error),
+                  error: apiError,
                 }),
-              ),
-            ),
+              );
+            }),
           ),
       ),
     ),
   );
-// =========================
-// AUTO CLEAR SUCCESS MESSAGE
-// =========================
 
-clearSuccessMessage$ = createEffect(() =>
-  this.actions$.pipe(
-    ofType(
-      NewsActions.createNewsSuccess,
-      NewsActions.updateNewsSuccess,
-      NewsActions.deleteNewsSuccess,
-      NewsActions.newsWorkflowSuccess,
-    ),
-    switchMap(() =>
-      timer(3000).pipe(
-        map(() =>
-          NewsActions.setSuccessMessage({ message: null }),
+  // ============================================================
+  // AUTO CLEAR SUCCESS MESSAGE
+  // ============================================================
+
+  clearSuccessMessage$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(
+        NewsActions.createNewsSuccess,
+        NewsActions.updateNewsSuccess,
+        NewsActions.deleteNewsSuccess,
+        NewsActions.newsWorkflowSuccess,
+      ),
+
+      tap((action) =>
+        newsLog('AUTO CLEAR SUCCESS MESSAGE - START', action),
+      ),
+
+      switchMap(() =>
+        timer(3000).pipe(
+          map(() =>
+            NewsActions.setSuccessMessage({
+              message: null,
+            }),
+          ),
         ),
       ),
     ),
-  ),
-);
+  );
+
   // ============================================================
   // DELETE
   // ============================================================
@@ -265,8 +385,16 @@ clearSuccessMessage$ = createEffect(() =>
     this.actions$.pipe(
       ofType(NewsActions.deleteNews),
 
+      tap(({ id }) =>
+        newsLog('DELETE NEWS - START', { id }),
+      ),
+
       mergeMap(({ id }) =>
         this.newsService.delete(id).pipe(
+          tap((response) =>
+            newsLog('DELETE NEWS RESPONSE', response),
+          ),
+
           map((response: NewsActionResponse) =>
             NewsActions.deleteNewsSuccess({
               id,
@@ -274,13 +402,17 @@ clearSuccessMessage$ = createEffect(() =>
             }),
           ),
 
-          catchError((error: unknown) =>
-            of(
+          catchError((error: unknown) => {
+            const apiError = toApiError(error);
+
+            newsLog('DELETE NEWS FAILURE', apiError);
+
+            return of(
               NewsActions.deleteNewsFailure({
-                error: toApiError(error),
+                error: apiError,
               }),
-            ),
-          ),
+            );
+          }),
         ),
       ),
     ),
@@ -305,31 +437,30 @@ clearSuccessMessage$ = createEffect(() =>
         NewsActions.unpublishNews,
       ),
 
+      tap((action) =>
+        newsLog('WORKFLOW - START', action),
+      ),
+
       mergeMap((action) => {
         let request;
 
         switch (action.type) {
-          // APPLY
           case NewsActions.applyNews.type:
             request = this.newsService.apply(action.id);
             break;
 
-          // PUBLISH
           case NewsActions.publishNews.type:
             request = this.newsService.publish(action.id);
             break;
 
-          // SUBMIT
           case NewsActions.submitNews.type:
             request = this.newsService.submit(action.id);
             break;
 
-          // UNSUBMIT
           case NewsActions.unsubmitNews.type:
             request = this.newsService.unsubmit(action.id);
             break;
 
-          // RETURN TO AUTHOR
           case NewsActions.returnNewsToAuthor.type: {
             const a = action as ReturnType<
               typeof NewsActions.returnNewsToAuthor
@@ -342,7 +473,6 @@ clearSuccessMessage$ = createEffect(() =>
             break;
           }
 
-          // REQUIRE EDIT
           case NewsActions.requireNewsEdit.type: {
             const a = action as ReturnType<
               typeof NewsActions.requireNewsEdit
@@ -355,12 +485,10 @@ clearSuccessMessage$ = createEffect(() =>
             break;
           }
 
-          // UNREQUIRE EDIT
           case NewsActions.unrequireNewsEdit.type:
             request = this.newsService.unrequire(action.id);
             break;
 
-          // SCHEDULE
           case NewsActions.scheduleNews.type: {
             const a = action as ReturnType<
               typeof NewsActions.scheduleNews
@@ -373,17 +501,14 @@ clearSuccessMessage$ = createEffect(() =>
             break;
           }
 
-          // UNSCHEDULE
           case NewsActions.unscheduleNews.type:
             request = this.newsService.unschedule(action.id);
             break;
 
-          // UNPUBLISH
           case NewsActions.unpublishNews.type:
             request = this.newsService.unpublish(action.id);
             break;
 
-          // INVALID ACTION
           default:
             return of(
               NewsActions.newsWorkflowFailure({
@@ -397,8 +522,11 @@ clearSuccessMessage$ = createEffect(() =>
             );
         }
 
-        // EXECUTE WORKFLOW REQUEST
         return request.pipe(
+          tap((news) =>
+            newsLog('WORKFLOW RESPONSE', news),
+          ),
+
           map((news: NewsData) =>
             NewsActions.newsWorkflowSuccess({
               news,
@@ -406,13 +534,21 @@ clearSuccessMessage$ = createEffect(() =>
             }),
           ),
 
-          catchError((error: unknown) =>
-            of(
-              NewsActions.newsWorkflowFailure({
-                error: toApiError(error),
-              }),
-            ),
+          tap((result) =>
+            newsLog('WORKFLOW SUCCESS ACTION', result),
           ),
+
+          catchError((error: unknown) => {
+            const apiError = toApiError(error);
+
+            newsLog('WORKFLOW FAILURE', apiError);
+
+            return of(
+              NewsActions.newsWorkflowFailure({
+                error: apiError,
+              }),
+            );
+          }),
         );
       }),
     ),

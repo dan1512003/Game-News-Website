@@ -159,3 +159,7 @@ export const selectNewsDashboardTopViewed = createSelector(
   selectNewsDashboardStats,
   (stats) => stats?.topViewed ?? [],
 );
+export const selectForbiddenErrorDismissed = createSelector(
+  selectNewsState,
+  (state) => state.forbiddenErrorDismissed,
+);

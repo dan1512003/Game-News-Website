@@ -1,130 +1,80 @@
+
 import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 
-import {
-  PassportStrategy,
-} from '@nestjs/passport';
+import { PassportStrategy } from '@nestjs/passport';
 
-import {
-  ExtractJwt,
-  Strategy,
-} from 'passport-jwt';
+import { ExtractJwt, Strategy } from 'passport-jwt';
 
-import type {
-  StrategyOptionsWithRequest,
-} from 'passport-jwt';
+import { ConfigService } from '@nestjs/config';
 
-import {
-  ConfigService,
-} from '@nestjs/config';
+import type { Request } from 'express';
 
+interface RefreshTokenPayload {
+  sub: string;
+  email?: string;
+  jti: string;
+  type: string;
+  iat?: number;
+  exp?: number;
+}
 
 @Injectable()
-export class JwtRefreshStrategy
-  extends PassportStrategy(
-    Strategy,
-    'jwt-refresh',
-  ) {
-
+export class JwtRefreshStrategy extends PassportStrategy(
+  Strategy,
+  'jwt-refresh',
+) {
   constructor(
-    private readonly configService:
-      ConfigService,
+    private readonly configService: ConfigService,
   ) {
+    super({
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        (request: Request): string | null => {
+          return request?.body?.refreshToken ?? null;
+        },
+      ]),
 
-    const options:
-      StrategyOptionsWithRequest = {
+      ignoreExpiration: false,
 
-      jwtFromRequest:
-        ExtractJwt.fromExtractors([
+      secretOrKey: configService.getOrThrow<string>(
+        'JWT_REFRESH_SECRET',
+      ),
 
-          (req) =>
-            req?.cookies?.[
-              'refresh_token'
-            ] ?? null,
-
-        ]),
-
-      secretOrKey:
-        configService.getOrThrow<string>(
-          'JWT_REFRESH_SECRET',
-        ),
-
-      passReqToCallback:
-        true,
-
-    };
-
-
-    super(options);
+      passReqToCallback: true,
+    });
   }
 
-
   async validate(
-    req: any,
-
-    payload: {
-      sub: string;
-      email: string;
-      jti?: string;
-      type?: string;
-    },
+    request: Request,
+    payload: RefreshTokenPayload,
   ) {
+    if (
+      !payload ||
+      payload.type !== 'refresh' ||
+      !payload.sub ||
+      !payload.jti
+    ) {
+      throw new UnauthorizedException(
+        'Refresh token không hợp lệ',
+      );
+    }
 
-    // =================================================
-    // 1. GET REFRESH TOKEN FROM COOKIE
-    // =================================================
-
-    const refreshToken =
-      req.cookies?.[
-        'refresh_token'
-      ];
-
+    const refreshToken = request.body?.refreshToken;
 
     if (!refreshToken) {
-
       throw new UnauthorizedException(
-        'Refresh token missing',
+        'Refresh token không tồn tại',
       );
-
     }
 
-
-    // =================================================
-    // 2. CHECK TOKEN TYPE
-    // =================================================
-
-    if (
-      payload.type &&
-      payload.type !== 'refresh'
-    ) {
-
-      throw new UnauthorizedException(
-        'Invalid refresh token',
-      );
-
-    }
-
-
-    // =================================================
-    // 3. CHECK USER ID
-    // =================================================
-
-    if (!payload.sub) {
-
-      throw new UnauthorizedException(
-        'Invalid refresh token',
-      );
-
-    }
-
-
-    // =================================================
-    // 4. RETURN
-    // =================================================
-
-    return { id: payload.sub, email: payload.email ,refreshToken:refreshToken};
-
+    return {
+      id: payload.sub,
+      userId: payload.sub,
+      email: payload.email,
+      jti: payload.jti,
+      refreshToken,
+    };
   }
 }

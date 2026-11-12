@@ -10,647 +10,530 @@ import {
   initialAuthState,
 } from './auth.state';
 
+export const authReducer = createReducer(
 
-export const authReducer =
-  createReducer(
+  initialAuthState,
 
-    initialAuthState,
-
-on(AuthActions.restoreUser, (state, { user }) => ({
-  ...state,
-  user,
-})),
-
-
-
-// =====================================================
-// GET CURRENT USER
-// =====================================================
-
-on(
-  AuthActions.getMe,
-  (state) => ({
-    ...state,
-
-    loading: true,
-
-    error: null,
-  }),
-),
-
-on(
-  AuthActions.getMeSuccess,
-  (state, { user }) => ({
-    ...state,
-
-    loading: false,
-
-    initialized: true,
-
-    user,
-
-    isAuthenticated: true,
-
-    error: null,
-  }),
-),
-
-on(
-  AuthActions.getMeFailure,
-  (state, { error }) => ({
-    ...state,
-
-    loading: false,
-
-    initialized: true,
-
-    error,
-  }),
-),
   // =====================================================
-// REGISTER
-// =====================================================
+  // RESTORE USER
+  // =====================================================
 
-on(
-  AuthActions.register,
-  (state) => ({
-    ...state,
+  on(
+    AuthActions.restoreUser,
+    (state, { user }) => ({
+      ...state,
 
-    loading: true,
+      user,
 
-    registerSuccess: false,
+      isAuthenticated: !!user,
+    }),
+  ),
 
-    registerResponse: null,
+  // =====================================================
+  // AUTH INITIALIZED
+  // =====================================================
 
-    registerError: null,
-  }),
-),
+  on(
+    AuthActions.authInitialized,
+    (state) => ({
+      ...state,
 
-on(
-  AuthActions.registerSuccess,
-  (state, { response }) => ({
-    ...state,
+      initialized: true,
+    }),
+  ),
 
-    loading: false,
+  // =====================================================
+  // GET CURRENT USER
+  // =====================================================
 
-    registerSuccess: true,
+  on(
+    AuthActions.getMe,
+    (state) => ({
+      ...state,
 
-    registerResponse: response,
+      loading: true,
 
-    registerError: null,
-  }),
-),
+      error: null,
+    }),
+  ),
 
-on(
-  AuthActions.registerFailure,
-  (state, { error }) => ({
-    ...state,
+  on(
+    AuthActions.getMeSuccess,
+    (state, { user }) => ({
+      ...state,
 
-    loading: false,
+      loading: false,
 
-    registerSuccess: false,
+      initialized: true,
 
-    registerResponse: null,
+      user,
 
-    registerError: error,
-  }),
-),
+      isAuthenticated: true,
 
-   // =====================================================
-// LOGIN
-// =====================================================
+      error: null,
+    }),
+  ),
 
-on(
-  AuthActions.login,
-  (state) => ({
-    ...state,
+  on(
+    AuthActions.getMeFailure,
+    (state, { error }) => ({
+      ...state,
 
-    loading: true,
+      loading: false,
 
-    loginSuccess: false,
+      initialized: true,
 
-    logoutSuccess: false,
+      user: null,
 
-    loginError: null,
-  }),
-),
+      isAuthenticated: false,
 
-on(
-  AuthActions.loginSuccess,
-  (state, { response }) => ({
-    ...state,
+      error,
+    }),
+  ),
 
-    loading: false,
+  // =====================================================
+  // REGISTER
+  // =====================================================
 
-    loginSuccess: true,
+  on(
+    AuthActions.register,
+    (state) => ({
+      ...state,
 
-    user: response.data.user,
+      loading: true,
 
-    accessToken: response.data.accessToken,
+      registerSuccess: false,
 
-    isAuthenticated: true,
+      registerResponse: null,
 
-    initialized: true,
+      registerError: null,
+    }),
+  ),
 
-    loginError: null,
-  }),
-),
+  on(
+    AuthActions.registerSuccess,
+    (state, { response }) => ({
+      ...state,
 
-on(
-  AuthActions.loginFailure,
-  (state, { error }) => ({
-    ...state,
+      loading: false,
 
-    loading: false,
+      registerSuccess: true,
 
-    loginSuccess: false,
+      registerResponse: response,
 
-    user: null,
+      registerError: null,
+    }),
+  ),
 
-    accessToken: null,
+  on(
+    AuthActions.registerFailure,
+    (state, { error }) => ({
+      ...state,
 
-    isAuthenticated: false,
+      loading: false,
 
-    loginError: error,
-  }),
-),
+      registerSuccess: false,
 
+      registerResponse: null,
 
-    // =====================================================
-    // AUTH INITIALIZED
-    // =====================================================
+      registerError: error,
+    }),
+  ),
 
-    on(
-      AuthActions.authInitialized,
-      (state) => ({
-        ...state,
+  // =====================================================
+  // LOGIN
+  // =====================================================
 
-        initialized: true,
-      }),
-    ),
+  on(
+    AuthActions.login,
+    (state) => ({
+      ...state,
 
+      loading: true,
 
-    // =====================================================
-    // GET CURRENT USER
-    // =====================================================
+      loginSuccess: false,
 
-    on(
-      AuthActions.getMe,
-      (state) => ({
-        ...state,
+      logoutSuccess: false,
 
-        loading: true,
+      loginError: null,
 
-        error: null,
-      }),
-    ),
+      error: null,
+    }),
+  ),
 
+  on(
+    AuthActions.loginSuccess,
+    (state, { response }) => ({
+      ...state,
 
-    on(
-      AuthActions.getMeSuccess,
-      (state, { user }) => ({
-        ...state,
+     loading: true,
 
-        loading: false,
+      loginSuccess: true,
 
-        initialized: true,
+      user: response.user,
 
-        user,
+      isAuthenticated: true,
 
-        isAuthenticated: true,
+      initialized: true,
 
-        error: null,
-      }),
-    ),
+      loginError: null,
 
+      error: null,
+    }),
+  ),
 
-    on(
-      AuthActions.getMeFailure,
-      (state, { error }) => ({
-        ...state,
+  on(
+    AuthActions.loginFailure,
+    (state, { error }) => ({
+      ...state,
 
-        loading: false,
+      loading: false,
 
-        error,
-      }),
-    ),
+      loginSuccess: false,
 
+      user: null,
 
-    // =====================================================
-    // REFRESH
-    // =====================================================
+      isAuthenticated: false,
 
-on(AuthActions.refresh, (state) => {
-  console.log('[REFRESH BEFORE]', {
-    user: state.user,
-    loading: state.loading,
-    initialized: state.initialized,
-  });
+      loginError: error,
+    }),
+  ),
 
-  const nextState = {
-    ...state,
-    loading: true,
-    error: null,
-  };
+  // =====================================================
+  // LOGOUT
+  // =====================================================
 
-  console.log('[REFRESH AFTER]', {
-    user: nextState.user,
-    loading: nextState.loading,
-  });
+  on(
+    AuthActions.logout,
+    (state) => ({
+      ...state,
 
-  return nextState;
-}),
-on(AuthActions.refreshSuccess, (state, { response }) => ({
-  ...state,
-  loading: false,
-  initialized: true,
-  user: response.data.user ?? state.user,
-  accessToken: response.data.accessToken,
-  isAuthenticated: true,
-  error: null,
-})),
+      loading: true,
 
-on(AuthActions.refreshFailure, (state, { error }) => {
-  const nextState = {
-    ...state,
-    loading: false,
-    initialized: true,
+      logoutSuccess: false,
 
-    // Giữ user đã lưu nếu refresh thất bại.
-    user: state.user,
+      error: null,
+    }),
+  ),
 
-    accessToken: null,
-    isAuthenticated: false,
-    error,
-  };
+  on(
+    AuthActions.logoutSuccess,
+    (state) => ({
+      ...state,
 
-  console.log('[REDUCER] refreshFailure:', {
-    loading: nextState.loading,
-    initialized: nextState.initialized,
-    user: nextState.user,
-  });
+      loading: false,
 
-  return nextState;
-}),
+      user: null,
 
+      isAuthenticated: false,
 
-    // =====================================================
-    // LOGOUT
-    // =====================================================
+      logoutSuccess: true,
 
-    on(
-      AuthActions.logout,
-      (state) => ({
-        ...state,
+      loginSuccess: false,
 
-        loading: true,
+      loginError: null,
 
-        logoutSuccess: false,
+      error: null,
+    }),
+  ),
 
-        error: null,
-      }),
-    ),
+  on(
+    AuthActions.logoutFailure,
+    (state, { error }) => ({
+      ...state,
 
+      loading: false,
 
-    on(
-      AuthActions.logoutSuccess,
-      (state) => ({
-        ...state,
+      logoutSuccess: false,
 
-        loading: false,
+      error,
+    }),
+  ),
 
-        user: null,
+  // =====================================================
+  // UPDATE USERNAME
+  // =====================================================
 
-        accessToken: null,
+  on(
+    AuthActions.updateUsername,
+    (state) => ({
+      ...state,
 
-        isAuthenticated: false,
+      loading: true,
 
-        logoutSuccess: true,
+      updateUsernameSuccess: false,
 
-        loginSuccess: false,
+      error: null,
+    }),
+  ),
 
-        error: null,
-      }),
-    ),
+  on(
+    AuthActions.updateUsernameSuccess,
+    (state, { response }) => ({
+      ...state,
 
+      loading: false,
 
-    on(
-      AuthActions.logoutFailure,
-      (state, { error }) => ({
-        ...state,
+      updateUsernameSuccess: true,
 
-        loading: false,
+      user: response.data.user
+        ? {
+            ...state.user,
+            ...response.data.user,
+          }
+        : state.user,
 
-        user: null,
+      error: null,
+    }),
+  ),
 
-        accessToken: null,
+  on(
+    AuthActions.updateUsernameFailure,
+    (state, { error }) => ({
+      ...state,
 
-        isAuthenticated: false,
+      loading: false,
 
-        logoutSuccess: false,
+      updateUsernameSuccess: false,
 
-        error,
-      }),
-    ),
+      error,
+    }),
+  ),
 
+  // =====================================================
+  // CHANGE PASSWORD
+  // =====================================================
 
-    // =====================================================
-    // UPDATE USERNAME
-    // =====================================================
+  on(
+    AuthActions.changePassword,
+    (state) => ({
+      ...state,
 
-    on(
-      AuthActions.updateUsername,
-      (state) => ({
-        ...state,
+      loading: true,
 
-        loading: true,
+      changePasswordSuccess: false,
 
-        updateUsernameSuccess: false,
+      error: null,
+    }),
+  ),
 
-        error: null,
-      }),
-    ),
+  on(
+    AuthActions.changePasswordSuccess,
+    (state) => ({
+      ...state,
 
+      loading: false,
 
-    on(
-      AuthActions.updateUsernameSuccess,
-      (state, { response }) => ({
-        ...state,
+      changePasswordSuccess: true,
 
-        loading: false,
+      error: null,
+    }),
+  ),
 
-        updateUsernameSuccess: true,
+  on(
+    AuthActions.changePasswordFailure,
+    (state, { error }) => ({
+      ...state,
 
-        user:
-          response.data.user
-            ? {
-                ...state.user,
-                ...response.data.user,
-              }
-            : state.user,
+      loading: false,
 
-        error: null,
-      }),
-    ),
+      changePasswordSuccess: false,
 
+      error,
+    }),
+  ),
 
-    on(
-      AuthActions.updateUsernameFailure,
-      (state, { error }) => ({
-        ...state,
+  // =====================================================
+  // REQUEST PASSWORD RESET
+  // =====================================================
 
-        loading: false,
+  on(
+    AuthActions.requestPasswordReset,
+    (state) => ({
+      ...state,
 
-        updateUsernameSuccess: false,
+      loading: true,
 
-        error,
-      }),
-    ),
+      requestPasswordResetSuccess: false,
 
+      error: null,
+    }),
+  ),
 
-    // =====================================================
-    // CHANGE PASSWORD
-    // =====================================================
+  on(
+    AuthActions.requestPasswordResetSuccess,
+    (state) => ({
+      ...state,
 
-    on(
-      AuthActions.changePassword,
-      (state) => ({
-        ...state,
+      loading: false,
 
-        loading: true,
+      requestPasswordResetSuccess: true,
 
-        changePasswordSuccess: false,
+      error: null,
+    }),
+  ),
 
-        error: null,
-      }),
-    ),
+  on(
+    AuthActions.requestPasswordResetFailure,
+    (state, { error }) => ({
+      ...state,
 
+      loading: false,
 
-    on(
-      AuthActions.changePasswordSuccess,
-      (state) => ({
-        ...state,
+      requestPasswordResetSuccess: false,
 
-        loading: false,
+      error,
+    }),
+  ),
 
-        changePasswordSuccess: true,
+  // =====================================================
+  // VERIFY PASSWORD RESET OTP
+  // =====================================================
 
-        error: null,
-      }),
-    ),
+  on(
+    AuthActions.verifyPasswordResetOtp,
+    (state) => ({
+      ...state,
 
+      loading: true,
 
-    on(
-      AuthActions.changePasswordFailure,
-      (state, { error }) => ({
-        ...state,
+      verifyPasswordResetOtpSuccess: false,
 
-        loading: false,
+      error: null,
+    }),
+  ),
 
-        changePasswordSuccess: false,
+  on(
+    AuthActions.verifyPasswordResetOtpSuccess,
+    (state) => ({
+      ...state,
 
-        error,
-      }),
-    ),
+      loading: false,
 
+      verifyPasswordResetOtpSuccess: true,
 
-    // =====================================================
-    // REQUEST PASSWORD RESET
-    // =====================================================
+      error: null,
+    }),
+  ),
 
-    on(
-      AuthActions.requestPasswordReset,
-      (state) => ({
-        ...state,
+  on(
+    AuthActions.verifyPasswordResetOtpFailure,
+    (state, { error }) => ({
+      ...state,
 
-        loading: true,
+      loading: false,
 
-        requestPasswordResetSuccess:
-          false,
+      verifyPasswordResetOtpSuccess: false,
 
-        error: null,
-      }),
-    ),
+      error,
+    }),
+  ),
 
+  // =====================================================
+  // RESET PASSWORD
+  // =====================================================
 
-    on(
-      AuthActions.requestPasswordResetSuccess,
-      (state, { response }) => ({
-        ...state,
+  on(
+    AuthActions.resetPassword,
+    (state) => ({
+      ...state,
 
-        loading: false,
+      loading: true,
 
-        requestPasswordResetSuccess:
-          true,
+      resetPasswordSuccess: false,
 
-        passwordResetSessionId:
-          response.data.sessionId,
+      error: null,
+    }),
+  ),
 
-        error: null,
-      }),
-    ),
+  on(
+    AuthActions.resetPasswordSuccess,
+    (state) => ({
+      ...state,
 
+      loading: false,
 
-    on(
-      AuthActions.requestPasswordResetFailure,
-      (state, { error }) => ({
-        ...state,
+      resetPasswordSuccess: true,
 
-        loading: false,
+      error: null,
+    }),
+  ),
 
-        requestPasswordResetSuccess:
-          false,
+  on(
+    AuthActions.resetPasswordFailure,
+    (state, { error }) => ({
+      ...state,
 
-        error,
-      }),
-    ),
+      loading: false,
 
+      resetPasswordSuccess: false,
 
-    // =====================================================
-    // VERIFY PASSWORD RESET OTP
-    // =====================================================
+      error,
+    }),
+  ),
 
-    on(
-      AuthActions.verifyPasswordResetOtp,
-      (state) => ({
-        ...state,
+  // =====================================================
+  // CLEAR LOGIN
+  // =====================================================
 
-        loading: true,
+  on(
+    AuthActions.clearLogin,
+    (state) => ({
+      ...state,
 
-        verifyPasswordResetOtpSuccess:
-          false,
+      loading: false,
 
-        error: null,
-      }),
-    ),
+      loginSuccess: false,
 
+      loginError: null,
+    }),
+  ),
 
-    on(
-      AuthActions.verifyPasswordResetOtpSuccess,
-      (state) => ({
-        ...state,
+  // =====================================================
+  // CLEAR REGISTER
+  // =====================================================
 
-        loading: false,
+  on(
+    AuthActions.clearRegister,
+    (state) => ({
+      ...state,
 
-        verifyPasswordResetOtpSuccess:
-          true,
+      loading: false,
 
-        error: null,
-      }),
-    ),
+      registerSuccess: false,
 
+      registerResponse: null,
 
-    on(
-      AuthActions.verifyPasswordResetOtpFailure,
-      (state, { error }) => ({
-        ...state,
+      registerError: null,
+    }),
+  ),
 
-        loading: false,
+  // =====================================================
+  // CLEAR AUTH ERROR
+  // =====================================================
 
-        verifyPasswordResetOtpSuccess:
-          false,
+  on(
+    AuthActions.clearAuthError,
+    (state) => ({
+      ...state,
 
-        error,
-      }),
-    ),
+      error: null,
 
+      loginError: null,
 
-    // =====================================================
-    // RESET PASSWORD
-    // =====================================================
+      registerError: null,
+    }),
+  ),
 
-    on(
-      AuthActions.resetPassword,
-      (state) => ({
-        ...state,
+  // =====================================================
+  // RESET AUTH
+  // =====================================================
 
-        loading: true,
+  on(
+    AuthActions.resetAuth,
+    () => ({
+      ...initialAuthState,
+    }),
+  ),
 
-        resetPasswordSuccess: false,
-
-        error: null,
-      }),
-    ),
-
-
-    on(
-      AuthActions.resetPasswordSuccess,
-      (state) => ({
-        ...state,
-
-        loading: false,
-
-        resetPasswordSuccess: true,
-
-        passwordResetSessionId: null,
-
-        error: null,
-      }),
-    ),
-
-
-    on(
-      AuthActions.resetPasswordFailure,
-      (state, { error }) => ({
-        ...state,
-
-        loading: false,
-
-        resetPasswordSuccess: false,
-
-        error,
-      }),
-    ),
-
-on(
-  AuthActions.clearLogin,
-  (state) => ({
-    ...state,
-
-    loading: false,
-
-    loginSuccess: false,
-
-    loginError: null,
-  }),
-),
-
- on(
-  AuthActions.clearRegister,
-  (state) => ({
-    ...state,
-
-    loading: false,
-
-    registerSuccess: false,
-
-    registerResponse: null,
-
-    registerError: null,
-  }),
-),
-
-
-    // =====================================================
-    // CLEAR ERROR
-    // =====================================================
-on(
-  AuthActions.clearAuthError,
-  (state) => ({
-    ...state,
-
-    error: null,
-  }),
-),
-
-    // =====================================================
-    // RESET AUTH
-    // =====================================================
-
-    on(
-      AuthActions.resetAuth,
-      () => ({
-        ...initialAuthState,
-      }),
-    ),
-  );
+);

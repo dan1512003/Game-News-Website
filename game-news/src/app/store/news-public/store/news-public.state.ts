@@ -1,4 +1,3 @@
-
 import { ApiErrorResponse } from '../../../shared/models/auth/auth.model';
 
 import {
@@ -32,7 +31,6 @@ export interface NewsPublicState {
   related: PublicNewsRelatedResponse | null;
   relatedLoading: boolean;
   relatedError: ApiErrorResponse | null;
-
 
   error: ApiErrorResponse | null;
 }

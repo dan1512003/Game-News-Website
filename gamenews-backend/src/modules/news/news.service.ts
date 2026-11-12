@@ -1648,50 +1648,130 @@ async requireEdit(
   /*
    * Danh sách bài viết công khai.
    */
-  async getPublicListing(
-    dto: PublicNewsQueryDto,
-  ) {
-    const page = this.normalizePage(dto.page);
-    const limit = this.normalizeLimit(dto.limit);
-    const minScore = this.normalizeScore(dto.minScore);
+private normalizeCategory(value?: string | null): string {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .replace(/\s+/g, '')
+    .toLowerCase();
+}
 
-    const query = this.createPublicQuery();
 
-    this.applyPageTypeFilter(query, dto.pageType);
 
-    if (dto.category?.trim()) {
-      query.andWhere(
-        'category.name = :categoryName',
-        {
-          categoryName: dto.category.trim(),
-        },
-      );
-    }
+async getPublicListing(dto: PublicNewsQueryDto) {
+  // ==========================================================
+  // 1. PAGINATION
+  // ==========================================================
 
-    if (minScore !== undefined) {
-      query.andWhere(
-        'news.reviewScore >= :minScore',
-        { minScore },
-      );
-    }
+  const page = this.normalizePage(dto.page);
+  const limit = this.normalizeLimit(dto.limit);
+  const minScore = this.normalizeScore(dto.minScore);
 
-    const [items, total] = await query
+  // ==========================================================
+  // 2. INITIALIZE QUERY
+  // ==========================================================
+
+  const query = this.createPublicQuery();
+
+  // ==========================================================
+  // 3. CATEGORY FILTER
+  // ==========================================================
+
+  const categoryNames = (dto.category ?? '')
+    .split('|')
+    .map(name => this.normalizeCategory(name))
+    .filter(Boolean);
+
+  const isReviews =
+    categoryNames.length > 0 &&
+    categoryNames.every(name =>
+      ['danhgia', 'review', 'reviews'].includes(name),
+    );
+
+  const hasCategory =
+    categoryNames.length > 0 && !isReviews;
+
+  if (hasCategory) {
+    query.andWhere(
+      `REGEXP_REPLACE(
+        LOWER(TRIM(category.name)),
+        '[[:space:]]+',
+        '',
+        'g'
+      ) IN (:...categoryNames)`,
+      { categoryNames },
+    );
+  }
+
+  // ==========================================================
+  // 4. LATEST NEWS FILTER
+  // ==========================================================
+
+  if (!hasCategory && !isReviews) {
+    const latestNews = await this.newsRepo
+      .createQueryBuilder('news')
+      .select('news.newsId', 'newsId')
+      .where('news.status = :status', {
+        status: 'published',
+      })
       .orderBy('news.publishedAt', 'DESC')
       .addOrderBy('news.newsId', 'DESC')
-      .skip((page - 1) * limit)
-      .take(limit)
-      .getManyAndCount();
+      .limit(3)
+      .getRawMany<{ newsId: string }>();
 
-    return {
-      items: items.map((item) =>
-        this.toPublicItem(item),
-      ),
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
-    };
+    const latestNewsIds = latestNews.map(
+      item => item.newsId,
+    );
+
+    if (latestNewsIds.length > 0) {
+      query.andWhere(
+        'news.newsId NOT IN (:...latestNewsIds)',
+        { latestNewsIds },
+      );
+    }
   }
+
+  // ==========================================================
+  // 5. REVIEW SCORE FILTER
+  // ==========================================================
+
+  if (minScore !== undefined) {
+    query.andWhere(
+      'news.reviewScore >= :minScore',
+      { minScore },
+    );
+  }
+
+  // ==========================================================
+  // 6. EXECUTE QUERY
+  // ==========================================================
+
+  const [items, total] = await query
+    .orderBy('news.publishedAt', 'DESC')
+    .addOrderBy('news.newsId', 'DESC')
+    .skip((page - 1) * limit)
+    .take(limit)
+    .getManyAndCount();
+
+  // ==========================================================
+  // 7. RESPONSE
+  // ==========================================================
+
+  return {
+    items: items.map(item =>
+      this.toPublicItem(item),
+    ),
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit),
+  };
+}
+
+
+
 
   // =====================================================
   // PUBLIC SEARCH
@@ -1846,22 +1926,22 @@ async requireEdit(
     );
   }
 
-  private applyPageTypeFilter(
-    query: SelectQueryBuilder<NewsEntity>,
-    pageType?: string,
-  ): void {
-    const type = pageType?.trim();
+  // private applyPageTypeFilter(
+  //   query: SelectQueryBuilder<NewsEntity>,
+  //   pageType?: string,
+  // ): void {
+  //   const type = pageType?.trim();
 
-    if (!type || type === 'Tất cả') {
-      return;
-    }
+  //   if (!type || type === 'Tất cả') {
+  //     return;
+  //   }
 
-    // Dùng đúng tên category.name lưu trong database.
-    query.andWhere(
-      'category.name = :pageType',
-      { pageType: type },
-    );
-  }
+  //   // Dùng đúng tên category.name lưu trong database.
+  //   query.andWhere(
+  //     'category.name = :pageType',
+  //     { pageType: type },
+  //   );
+  // }
 
   private toPublicItem(news: NewsEntity) {
     return {
@@ -1893,6 +1973,7 @@ async requireEdit(
   // NORMALIZE VALIDATION
   // =====================================================
 
+  //có thẻ bỏ vì dto đã kiểm tra rồi ko kiểm tra lai 2laanf
   private normalizePage(value?: number): number {
     const page = Number(value ?? 1);
 

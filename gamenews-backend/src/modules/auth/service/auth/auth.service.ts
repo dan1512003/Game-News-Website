@@ -888,7 +888,7 @@ async resetPassword(
     userId: string,
     dto: UpdateUsernameDto,
   ) {
-    const normalizedUserId = dto.userId.trim();
+    const normalizedUserId =  userId.trim();
 
     const requestedUserId = dto.userId.trim();
 

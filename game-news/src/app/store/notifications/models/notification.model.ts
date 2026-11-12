@@ -13,6 +13,10 @@ export interface DailyViews {
 }
 
 export interface WebSocketTokenResponse {
-  websocketToken: string;
-  expiresIn: number;
+  statusCode: number;
+  message: string;
+  data: {
+    websocketToken: string;
+    expiresIn: number;
+  };
 }

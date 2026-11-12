@@ -29,6 +29,7 @@ export interface UserState {
 usersLoading: boolean;
 
 error: ApiErrorResponse | null;
+dashboardStatsError: ApiErrorResponse | null;
   successMessage: string | null;
 }
 
@@ -61,5 +62,6 @@ usersLoading: false,
   deleting: false,
 
   error: null,
+  dashboardStatsError: null,
   successMessage: null,
 };

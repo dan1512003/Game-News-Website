@@ -1,12 +1,12 @@
 
-@if (successMessage(); as message) {
+<!-- @if (successMessage(); as message) {
   <div class="toast-container">
     <div class="toast-message" role="status" aria-live="polite">
       <span class="toast-icon">✓</span>
       <span class="toast-text">{{ message }}</span>
     </div>
   </div>
-}
+} -->
 <div class="news-page">
 
 
@@ -32,13 +32,21 @@
             Bạn không có quyền truy cập hoặc thực hiện thao tác này.
             Vui lòng liên hệ quản trị viên nếu bạn cho rằng đây là nhầm lẫn.
           </p>
+
+           <button
+          type="button"
+          class="error-modal-close"
+          (click)="closeForbiddenError()"
+        >
+          Đóng
+        </button>
         </div>
       </div>
     </div>
   }
 
 
-  @else if (pageLoading()) {
+  @else if (showPageLoading()) {
     <div class="news-page-state">
       <div
         class="news-loading-spinner"
@@ -92,6 +100,14 @@
         </button>
       </div>
     </div>
+
+    <!-- SUCCESS MESSAGE -->
+  @if (successMessage(); as message) {
+  <div class="success-message" role="status">
+    <span class="message-icon">✓</span>
+    {{ message }}
+  </div>
+}
 
     <!-- ROLE TABS -->
     <div class="role-tabs">
@@ -159,7 +175,7 @@
         </thead>
 
    <tbody>
-  @if (loading()) {
+  @if (showTableLoading()) {
    <tr>
   <td colspan="9" class="table-loading">
     <div

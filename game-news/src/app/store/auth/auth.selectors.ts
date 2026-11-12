@@ -8,12 +8,12 @@ import {
   AuthState,
 } from './auth.state';
 
+// =====================================================
+// AUTH STATE
+// =====================================================
 
 export const selectAuthState =
-  createFeatureSelector<AuthState>(
-    'auth',
-  );
-
+  createFeatureSelector<AuthState>('auth');
 
 // =====================================================
 // GENERAL
@@ -22,18 +22,14 @@ export const selectAuthState =
 export const selectLoading =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.loading,
+    (state: AuthState) => state.loading,
   );
-
 
 export const selectAuthInitialized =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.initialized,
+    (state: AuthState) => state.initialized,
   );
-
 
 // =====================================================
 // USER
@@ -42,26 +38,14 @@ export const selectAuthInitialized =
 export const selectAuthUser =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.user,
+    (state: AuthState) => state.user,
   );
-
-
-export const selectAccessToken =
-  createSelector(
-    selectAuthState,
-    (state) =>
-      state.accessToken,
-  );
-
 
 export const selectIsAuthenticated =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.isAuthenticated,
+    (state: AuthState) => state.isAuthenticated,
   );
-
 
 // =====================================================
 // LOGIN
@@ -70,10 +54,14 @@ export const selectIsAuthenticated =
 export const selectLoginSuccess =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.loginSuccess,
+    (state: AuthState) => state.loginSuccess,
   );
 
+export const selectLoginError =
+  createSelector(
+    selectAuthState,
+    (state: AuthState) => state.loginError,
+  );
 
 // =====================================================
 // REGISTER
@@ -82,18 +70,20 @@ export const selectLoginSuccess =
 export const selectRegisterSuccess =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.registerSuccess,
+    (state: AuthState) => state.registerSuccess,
   );
-
 
 export const selectRegisterResponse =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.registerResponse,
+    (state: AuthState) => state.registerResponse,
   );
 
+export const selectRegisterError =
+  createSelector(
+    selectAuthState,
+    (state: AuthState) => state.registerError,
+  );
 
 // =====================================================
 // LOGOUT
@@ -102,32 +92,8 @@ export const selectRegisterResponse =
 export const selectLogoutSuccess =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.logoutSuccess,
+    (state: AuthState) => state.logoutSuccess,
   );
-
-
-// =====================================================
-// LOGIN ERROR
-// =====================================================
-
-export const selectLoginError =
-  createSelector(
-    selectAuthState,
-    (state) => state.loginError,
-  );
-
-
-// =====================================================
-// REGISTER ERROR
-// =====================================================
-
-export const selectRegisterError =
-  createSelector(
-    selectAuthState,
-    (state) => state.registerError,
-  );
-
 
 // =====================================================
 // GENERAL AUTH ERROR
@@ -136,23 +102,20 @@ export const selectRegisterError =
 export const selectAuthError =
   createSelector(
     selectAuthState,
-    (state) => state.error,
+    (state: AuthState) => state.error,
   );
-
 
 export const selectAuthErrorMessage =
   createSelector(
     selectAuthState,
-    (state) => state.error?.message ?? null,
+    (state: AuthState) => state.error?.message ?? null,
   );
-
 
 export const selectAuthFieldErrors =
   createSelector(
     selectAuthState,
-    (state) => state.error?.errors ?? [],
+    (state: AuthState) => state.error?.errors ?? [],
   );
-
 
 // =====================================================
 // ACCOUNT OPERATIONS
@@ -161,19 +124,14 @@ export const selectAuthFieldErrors =
 export const selectUpdateUsernameSuccess =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.updateUsernameSuccess,
+    (state: AuthState) => state.updateUsernameSuccess,
   );
-
 
 export const selectChangePasswordSuccess =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.changePasswordSuccess,
+    (state: AuthState) => state.changePasswordSuccess,
   );
-
-
 
 // =====================================================
 // PASSWORD RESET
@@ -182,30 +140,17 @@ export const selectChangePasswordSuccess =
 export const selectRequestPasswordResetSuccess =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.requestPasswordResetSuccess,
+    (state: AuthState) => state.requestPasswordResetSuccess,
   );
-
 
 export const selectVerifyPasswordResetOtpSuccess =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.verifyPasswordResetOtpSuccess,
+    (state: AuthState) => state.verifyPasswordResetOtpSuccess,
   );
-
 
 export const selectResetPasswordSuccess =
   createSelector(
     selectAuthState,
-    (state) =>
-      state.resetPasswordSuccess,
-  );
-
-
-export const selectPasswordResetSessionId =
-  createSelector(
-    selectAuthState,
-    (state) =>
-      state.passwordResetSessionId,
+    (state: AuthState) => state.resetPasswordSuccess,
   );

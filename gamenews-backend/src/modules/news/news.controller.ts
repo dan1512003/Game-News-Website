@@ -210,6 +210,7 @@ update(
   // =====================================================
 
   @Delete(':id')
+  @Roles('admin', 'editor', 'author', 'super_admin')
   remove(
     @Param('id') id: string,
     @CurrentUser() user: UserEntity,
@@ -253,6 +254,7 @@ update(
   // =====================================================
 
   @Post(':id/submit')
+  @Roles('admin', 'editor', 'author', 'super_admin')
   submit(
     @Param('id') id: string,
     @CurrentUser() user: UserEntity,
@@ -301,6 +303,7 @@ update(
   // =====================================================
 
   @Post(':id/require-edit')
+  @Roles('admin', 'editor', 'author', 'super_admin')
   requireEdit(
     @Param('id') id: string,
     @Body() dto: NewsNoteDto,
@@ -320,6 +323,7 @@ update(
   // =====================================================
 
   @Post(':id/unrequire')
+  @Roles('admin', 'editor', 'author', 'super_admin')
   unrequire(
     @Param('id') id: string,
     @CurrentUser() user: UserEntity,
@@ -331,9 +335,9 @@ update(
   // SCHEDULE
   // POST /news/:id/schedule
   // =====================================================
-
+// ,'super_admin'
   @Post(':id/schedule')
-  @Roles('admin', 'editor','super_admin')
+  @Roles('admin', 'editor')
   schedule(
     @Param('id') id: string,
     @Body() dto: ScheduleNewsDto,

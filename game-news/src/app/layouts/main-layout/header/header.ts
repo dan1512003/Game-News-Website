@@ -1,41 +1,39 @@
-
 import {
   Component,
   OnInit,
   DestroyRef,
+  HostListener,
+  PLATFORM_ID,
   inject,
 } from '@angular/core';
 
 import {
-  Router,
-  RouterLink,
-  NavigationEnd,
-} from '@angular/router';
+  CommonModule,
+  isPlatformBrowser,
+} from '@angular/common';
 
 import {
-  CommonModule,
-} from '@angular/common';
+  Router,
+} from '@angular/router';
 
 import {
   FormsModule,
 } from '@angular/forms';
 
 import {
-  filter,
-} from 'rxjs';
-
-import {
-  takeUntilDestroyed,
-} from '@angular/core/rxjs-interop';
-
-import {
   Store,
 } from '@ngrx/store';
 
+import {
+  DestroyRef as AngularDestroyRef,
+} from '@angular/core';
+
+import {
+  AppState,
+} from '../../../app.state';
+
 import * as AuthSelectors
   from '../../../store/auth/auth.selectors';
-
-import { AppState } from '../../../app.state';
 
 import * as NewsPublicActions
   from '../../../store/news-public/store/news-public.actions';
@@ -55,18 +53,25 @@ interface NavItem {
   standalone: true,
   imports: [
     CommonModule,
-    RouterLink,
     FormsModule,
   ],
   templateUrl: './header.html',
   styleUrl: './header.css',
 })
 export class Header implements OnInit {
+
   private readonly router = inject(Router);
 
   private readonly store = inject(Store<AppState>);
 
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly platformId = inject(PLATFORM_ID);
+
+  private readonly isBrowser =
+    isPlatformBrowser(this.platformId);
+
+
+  private readonly MENU_NAVIGATION_KEY =
+    'gamezone_mobile_menu_navigation';
 
 
   // AUTH USER
@@ -80,7 +85,7 @@ export class Header implements OnInit {
   );
 
 
-
+  // BREAKING NEWS
 
   readonly breakingNews = this.store.selectSignal(
     NewsPublicSelectors.selectBreakingNews,
@@ -116,29 +121,33 @@ export class Header implements OnInit {
   // LIFECYCLE
 
   ngOnInit(): void {
-    this.currentRoute = this.router.url;
+    this.currentRoute = this.getCurrentRoute();
 
-    this.router.events
-      .pipe(
-        filter(
-          (event): event is NavigationEnd =>
-            event instanceof NavigationEnd,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((event) => {
-        this.currentRoute = event.urlAfterRedirects;
+    this.restoreMenuNavigation();
 
-        this.loadBreakingNewsIfPublic(
-          event.urlAfterRedirects,
-        );
-      });
-
-    this.loadBreakingNewsIfPublic(this.router.url);
+    this.loadBreakingNewsIfPublic(
+      this.currentRoute,
+    );
   }
 
+
+  private getCurrentRoute(): string {
+    const route = this.isBrowser
+      ? window.location.pathname
+      : this.router.url;
+
+    return route
+      .split('?')[0]
+      .split('#')[0];
+  }
+
+
+  // BREAKING NEWS
+
   private loadBreakingNewsIfPublic(url: string): void {
-    const normalizedUrl = url.split('?')[0].split('#')[0];
+    const normalizedUrl = url
+      .split('?')[0]
+      .split('#')[0];
 
     const isAdminRoute =
       normalizedUrl === '/admin' ||
@@ -166,15 +175,19 @@ export class Header implements OnInit {
     return !!this.user();
   }
 
+
   get isNormalUser(): boolean {
     return this.user()?.role === 'user';
   }
 
+
   get showAdminButton(): boolean {
     const currentUser = this.user();
 
-    return !!currentUser && currentUser.role !== 'user';
+    return !!currentUser &&
+      currentUser.role !== 'user';
   }
+
 
   get userAvatarLetter(): string {
     const username = this.user()?.username?.trim();
@@ -183,6 +196,7 @@ export class Header implements OnInit {
       ? username.charAt(0).toUpperCase()
       : '?';
   }
+
 
   get userAvatarColor(): string {
     const username =
@@ -209,12 +223,88 @@ export class Header implements OnInit {
         ((hash << 5) - hash);
     }
 
-    return colors[Math.abs(hash) % colors.length];
+    return colors[
+      Math.abs(hash) % colors.length
+    ];
   }
 
-  goToProfile(): void {
+
+  // MOBILE MENU NAVIGATION
+
+  prepareMenuNavigation(): void {
+    if (!this.isBrowser || !this.menuOpen) {
+      return;
+    }
+
+    try {
+      sessionStorage.setItem(
+        this.MENU_NAVIGATION_KEY,
+        'true',
+      );
+    } catch {
+    
+    }
+  }
+
+
+  private restoreMenuNavigation(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    try {
+      const shouldRestore =
+        sessionStorage.getItem(
+          this.MENU_NAVIGATION_KEY,
+        ) === 'true';
+
+      if (!shouldRestore) {
+        return;
+      }
+
+      if (document.readyState === 'complete') {
+        this.clearMenuNavigation();
+        return;
+      }
+
+      this.menuOpen = true;
+
+    } catch {
+      this.menuOpen = false;
+    }
+  }
+
+
+  private clearMenuNavigation(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    try {
+      sessionStorage.removeItem(
+        this.MENU_NAVIGATION_KEY,
+      );
+    } catch {
+
+    }
+
     this.closeMenu();
-    this.router.navigate(['/profile']);
+  }
+
+
+ 
+  @HostListener('window:load')
+  onWindowLoad(): void {
+    this.clearMenuNavigation();
+  }
+
+
+  /**
+   * Hỗ trợ cả trường hợp browser khôi phục trang từ BFCache.
+   */
+  @HostListener('window:pageshow')
+  onPageShow(): void {
+    this.clearMenuNavigation();
   }
 
 
@@ -227,14 +317,14 @@ export class Header implements OnInit {
       return;
     }
 
-    this.closeMenu();
+    if (!this.isBrowser) {
+      return;
+    }
 
-    this.router.navigate(
-      ['/search'],
-      {
-        queryParams: { q: keyword },
-      },
-    );
+    const searchUrl =
+      `/search?q=${encodeURIComponent(keyword)}`;
+
+    window.location.assign(searchUrl);
   }
 
 
@@ -242,7 +332,18 @@ export class Header implements OnInit {
 
   toggleMenu(): void {
     this.menuOpen = !this.menuOpen;
+
+    if (!this.menuOpen && this.isBrowser) {
+      try {
+        sessionStorage.removeItem(
+          this.MENU_NAVIGATION_KEY,
+        );
+      } catch {
+   
+      }
+    }
   }
+
 
   closeMenu(): void {
     this.menuOpen = false;
@@ -252,34 +353,16 @@ export class Header implements OnInit {
   // ACTIVE NAV
 
   isActive(path: string): boolean {
+    const currentPath = this.currentRoute;
+
     if (path === '/') {
-      return this.currentRoute === '/';
+      return currentPath === '/';
     }
 
     return (
-      this.currentRoute === path ||
-      this.currentRoute.startsWith(path + '/')
+      currentPath === path ||
+      currentPath.startsWith(path + '/')
     );
   }
 
-
-  // LOGIN / REGISTER
-
-  goToLogin(): void {
-    this.closeMenu();
-    this.router.navigate(['/login']);
-  }
-
-  goToRegister(): void {
-    this.closeMenu();
-    this.router.navigate(['/register']);
-  }
-
-
-  // ADMIN
-
-  goToAdmin(): void {
-    this.closeMenu();
-    this.router.navigate(['/admin']);
-  }
 }

@@ -19,7 +19,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { UserEntity } from '../users/entities/user.entity/user.entity.js';
 import { CreateCommentDto } from './dto/create-comment.dto/create-comment.dto.js';
-
+import { Public } from '../../common/decorators/public.decorator.js';
 @Controller('comments')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class CommentsController {
@@ -98,7 +98,7 @@ export class CommentsController {
   // GET /comments/news/:newsId?sortBy=newest
   // Không bắt buộc đăng nhập
   // =====================================================
-
+@Public()
   @Get('news/:newsId')
   findByNews(
     @Param('newsId') newsId: string,

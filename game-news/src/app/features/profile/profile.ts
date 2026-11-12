@@ -4,6 +4,8 @@ import {
   DestroyRef,
   OnInit,
   PLATFORM_ID,
+  TransferState,
+  makeStateKey,
   effect,
   inject,
   signal,
@@ -12,6 +14,7 @@ import {
 import {
   CommonModule,
   isPlatformBrowser,
+  isPlatformServer,
 } from '@angular/common';
 
 import { FormsModule } from '@angular/forms';
@@ -30,6 +33,7 @@ import {
 
 import {
   ApiErrorResponse,
+  UserLogin,
 } from '../../shared/models/auth/auth.model';
 
 import {
@@ -41,10 +45,36 @@ import {
   toApiPageError,
 } from '../../shared/utils/api-error.util';
 
+
+// =====================================================
+// PASSWORD FIELD
+// =====================================================
+
 type PasswordField =
   | 'current'
   | 'next'
   | 'confirm';
+
+
+// =====================================================
+// PROFILE TRANSFER STATE
+// =====================================================
+
+interface ProfileTransfer {
+  user: UserLogin | null;
+  error: ApiErrorResponse | null;
+  loaded: boolean;
+}
+
+const PROFILE_TRANSFER_KEY =
+  makeStateKey<ProfileTransfer>(
+    'PROFILE_USER_TRANSFER',
+  );
+
+
+// =====================================================
+// COMPONENT
+// =====================================================
 
 @Component({
   selector: 'app-profile-user',
@@ -65,13 +95,20 @@ export class ProfileUser implements OnInit {
 
   private readonly destroyRef = inject(DestroyRef);
 
+
   // =====================================================
   // PLATFORM
   // =====================================================
 
   private readonly platformId = inject(PLATFORM_ID);
 
+  private readonly transferState = inject(TransferState);
+
   private readonly isBrowser = isPlatformBrowser(
+    this.platformId,
+  );
+
+  private readonly isServer = isPlatformServer(
     this.platformId,
   );
 
@@ -138,6 +175,10 @@ export class ProfileUser implements OnInit {
   }
 
 
+  // =====================================================
+  // CREATE PAGE ERROR
+  // =====================================================
+
   private createPageError(
     error: ApiErrorResponse,
     message?: string,
@@ -149,11 +190,14 @@ export class ProfileUser implements OnInit {
 
     return {
       ...pageError,
+
       status: status ?? pageError.status,
+
       name: getApiErrorStatusName(
         error,
         status ?? undefined,
       ),
+
       message:
         message ||
         getApiErrorMessage(error) ||
@@ -171,7 +215,7 @@ export class ProfileUser implements OnInit {
   ): void {
 
     console.group(
-      '%c[PROFILE - BACKEND ERROR]',
+      '%c[PROFILE USER - BACKEND ERROR]',
       'color: #ff5c00; font-weight: bold;',
     );
 
@@ -210,13 +254,13 @@ export class ProfileUser implements OnInit {
 
 
     // ===================================================
-    // HTTP 400
+    // HTTP 400 / 409
     // ===================================================
 
-   if (
-  status === 400 ||
-  status === 409
-) {
+    if (
+      status === 400 ||
+      status === 409
+    ) {
 
       const errors = error.errors ?? [];
 
@@ -225,7 +269,7 @@ export class ProfileUser implements OnInit {
       const unsupportedFields: string[] = [];
 
 
-      const supportedFields = new Set([
+      const supportedFields = new Set<string>([
         'username',
         'name',
         'currentPassword',
@@ -240,8 +284,11 @@ export class ProfileUser implements OnInit {
           item.field ?? '',
         ).trim();
 
-        const messages = Array.isArray(item.messages)
-          ? item.messages.map((message) => String(message))
+
+        const messages: string[] = Array.isArray(item.messages)
+          ? item.messages.map(
+              (message: string): string => String(message),
+            )
           : [];
 
 
@@ -268,7 +315,9 @@ export class ProfileUser implements OnInit {
       }
 
 
-      // Username
+      // =================================================
+      // USERNAME
+      // =================================================
 
       this.nameError =
         mappedErrors['username']?.[0] ??
@@ -276,7 +325,9 @@ export class ProfileUser implements OnInit {
         '';
 
 
-      // Password
+      // =================================================
+      // PASSWORD
+      // =================================================
 
       this.fieldErrors = {
 
@@ -297,8 +348,6 @@ export class ProfileUser implements OnInit {
         this.fieldErrors['newPassword'].length > 0 ||
         this.fieldErrors['confirmPassword'].length > 0;
 
-
-      // Có field lạ hoặc không có lỗi field hợp lệ.
 
       if (
         unsupportedFields.length > 0 ||
@@ -376,6 +425,101 @@ export class ProfileUser implements OnInit {
 
 
   // =====================================================
+  // SSR: SAVE TRANSFER STATE
+  // =====================================================
+
+  private saveProfileTransfer(
+    user: UserLogin | null,
+    error: ApiErrorResponse | null,
+  ): void {
+
+    if (!this.isServer) {
+      return;
+    }
+
+
+    this.transferState.set(
+      PROFILE_TRANSFER_KEY,
+      {
+        user,
+        error,
+        loaded: true,
+      },
+    );
+  }
+
+
+  // =====================================================
+  // BROWSER: RESTORE TRANSFER STATE
+  // =====================================================
+
+  private restoreProfileTransfer(): boolean {
+
+    if (
+      !this.isBrowser ||
+      !this.transferState.hasKey(PROFILE_TRANSFER_KEY)
+    ) {
+      return false;
+    }
+
+
+    const transfer = this.transferState.get(
+      PROFILE_TRANSFER_KEY,
+      null as unknown as ProfileTransfer,
+    );
+
+
+    // Xóa dữ liệu sau khi khôi phục.
+
+    this.transferState.remove(
+      PROFILE_TRANSFER_KEY,
+    );
+
+
+    if (
+      !transfer ||
+      !transfer.loaded
+    ) {
+      return false;
+    }
+
+
+    // ===================================================
+    // RESTORE SUCCESS
+    // ===================================================
+
+    if (transfer.user) {
+
+      this.store.dispatch(
+        AuthActions.getMeSuccess({
+          user: transfer.user,
+        }),
+      );
+
+      return true;
+    }
+
+
+    // ===================================================
+    // RESTORE FAILURE
+    // ===================================================
+
+    if (transfer.error) {
+
+      this.store.dispatch(
+        AuthActions.getMeFailure({
+          error: transfer.error,
+        }),
+      );
+
+      return true;
+    }
+
+    return false;
+  }
+
+
+  // =====================================================
   // CONSTRUCTOR
   // =====================================================
 
@@ -385,26 +529,19 @@ export class ProfileUser implements OnInit {
 
       const currentUser = this.user();
 
-  
-
-
-      if (currentUser) {
-
-        if (!this.formInitialized) {
-
-          this.name = currentUser.username;
-
-          this.email = currentUser.email;
-
-          this.formInitialized = true;
-        }
-
-      
-
+      if (!currentUser) {
         return;
       }
 
 
+      if (!this.formInitialized) {
+
+        this.name = currentUser.username;
+
+        this.email = currentUser.email;
+
+        this.formInitialized = true;
+      }
     });
   }
 
@@ -415,19 +552,95 @@ export class ProfileUser implements OnInit {
 
   ngOnInit(): void {
 
-    // SSR: Không đăng ký listener và không dispatch API.
-
-    if (!this.isBrowser) {
-      return;
-    }
-
-
-    // Đăng ký listener trước khi dispatch action.
+    // Đăng ký listener trên cả SSR và Browser.
 
     this.listenAuthActions();
 
 
-    // Xóa lỗi cũ khi vào trang.
+    // ===================================================
+    // SERVER-SIDE RENDERING
+    // ===================================================
+
+    if (this.isServer) {
+
+      const currentUser = this.user();
+
+
+      // AuthState đã có user từ trước.
+
+      if (currentUser) {
+
+        this.name = currentUser.username;
+
+        this.email = currentUser.email;
+
+        this.formInitialized = true;
+
+        this.pageLoading.set(false);
+
+
+        // Lưu user để Browser khôi phục.
+
+        this.saveProfileTransfer(
+          currentUser,
+          null,
+        );
+
+        return;
+      }
+
+
+      // Chưa có user: lấy dữ liệu trên SSR.
+
+      this.pageLoading.set(true);
+
+      this.store.dispatch(
+        AuthActions.getMe(),
+      );
+
+      return;
+    }
+
+
+    // ===================================================
+    // BROWSER HYDRATION
+    // ===================================================
+
+    const restored = this.restoreProfileTransfer();
+
+
+    if (restored) {
+
+      // Đã có kết quả SSR.
+      // Không gọi getMe() lần thứ hai.
+
+      return;
+    }
+
+
+    // ===================================================
+    // FALLBACK: STORE ĐÃ CÓ USER
+    // ===================================================
+
+    const currentUser = this.user();
+
+    if (currentUser) {
+
+      this.name = currentUser.username;
+
+      this.email = currentUser.email;
+
+      this.formInitialized = true;
+
+      this.pageLoading.set(false);
+
+      return;
+    }
+
+
+    // ===================================================
+    // FALLBACK: KHÔNG CÓ TRANSFER STATE
+    // ===================================================
 
     this.pageError = null;
 
@@ -435,13 +648,8 @@ export class ProfileUser implements OnInit {
 
     this.nameError = '';
 
-
-    // Bắt đầu tải dữ liệu Profile.
-
     this.pageLoading.set(true);
 
-
-    // Chỉ Browser mới gọi API lấy thông tin người dùng.
 
     this.store.dispatch(
       AuthActions.getMe(),
@@ -454,7 +662,6 @@ export class ProfileUser implements OnInit {
   // =====================================================
 
   private listenAuthActions(): void {
-
 
     // ===================================================
     // GET ME SUCCESS
@@ -470,12 +677,12 @@ export class ProfileUser implements OnInit {
       .subscribe(({ user }) => {
 
         console.log(
-          '[Profile] Get current user success:',
+          '[ProfileUser] Get current user success:',
           user,
         );
 
 
-        // Cập nhật dữ liệu mới nhất từ backend.
+        // Cập nhật dữ liệu từ Backend.
 
         this.name = user.username;
 
@@ -489,13 +696,21 @@ export class ProfileUser implements OnInit {
         this.pageLoading.set(false);
 
 
-        // Xóa lỗi tải dữ liệu trước đó.
+        // Xóa lỗi tải dữ liệu.
 
         this.pageError = null;
 
         this.fieldErrors = {};
 
         this.nameError = '';
+
+
+        // SSR: Lưu kết quả để Browser khôi phục.
+
+        this.saveProfileTransfer(
+          user,
+          null,
+        );
       });
 
 
@@ -513,7 +728,7 @@ export class ProfileUser implements OnInit {
       .subscribe(({ error }) => {
 
         console.error(
-          '[Profile] Get current user failure:',
+          '[ProfileUser] Get current user failure:',
           error,
         );
 
@@ -523,90 +738,17 @@ export class ProfileUser implements OnInit {
         this.pageLoading.set(false);
 
 
-        // Hiển thị lỗi backend.
+        // Hiển thị lỗi Backend.
 
         this.handleApiError(error);
-      });
 
 
-    // ===================================================
-    // REFRESH SUCCESS
-    // ===================================================
+        // SSR: Lưu lỗi để Browser khôi phục.
 
-    this.actions$
-      .pipe(
-        ofType(
-          AuthActions.refreshSuccess,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(({ response }) => {
-
-        console.log(
-          '[Profile] Refresh success:',
-          response,
-        );
-
-
-        const currentUser = this.user();
-
-        if (!currentUser) {
-          return;
-        }
-
-
-        this.email = currentUser.email;
-
-
-        if (
-          this.pendingProfile.username &&
-          this.pendingProfile.username !==
-            currentUser.username
-        ) {
-
-          this.store.dispatch(
-            AuthActions.updateUsername({
-              data: {
-                userId: currentUser.userId,
-                username: this.pendingProfile.username,
-              },
-            }),
-          );
-
-          return;
-        }
-
-
-        this.name = currentUser.username;
-
-
-        this.pendingProfile = {
-          userId: '',
-          username: '',
-          email: '',
-        };
-      });
-
-
-    // ===================================================
-    // REFRESH FAILURE
-    // ===================================================
-
-    this.actions$
-      .pipe(
-        ofType(
-          AuthActions.refreshFailure,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(({ error }) => {
-
-        console.error(
-          '[Profile] Refresh failure:',
+        this.saveProfileTransfer(
+          null,
           error,
         );
-
-        this.handleApiError(error);
       });
 
 
@@ -623,8 +765,12 @@ export class ProfileUser implements OnInit {
       )
       .subscribe(() => {
 
+        const currentUser = this.user();
+
+
         this.name =
           this.pendingProfile.username ||
+          currentUser?.username ||
           this.name;
 
 
@@ -659,7 +805,7 @@ export class ProfileUser implements OnInit {
       .subscribe(({ error }) => {
 
         console.error(
-          '[Profile] Update username failure:',
+          '[ProfileUser] Update username failure:',
           error,
         );
 
@@ -716,7 +862,7 @@ export class ProfileUser implements OnInit {
       .subscribe(({ error }) => {
 
         console.error(
-          '[Profile] Change password failure:',
+          '[ProfileUser] Change password failure:',
           error,
         );
 

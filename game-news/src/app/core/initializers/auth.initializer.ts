@@ -28,10 +28,16 @@ import * as AuthActions
 
 import {
   UserLogin,
-  ApiErrorResponse,
 } from '../../shared/models/auth/auth.model';
 
-import { AuthService } from '../../core/services/auth/auth.service';
+// =====================================================
+// BFF CONFIGURATION
+// =====================================================
+
+const BFF_URL = 'http://localhost:3001';
+
+const BFF_SESSION_API =
+  `${BFF_URL}/bff/auth/session`;
 
 // =====================================================
 // SSR TRANSFER STATE
@@ -40,15 +46,13 @@ import { AuthService } from '../../core/services/auth/auth.service';
 const SSR_AUTH_USER_KEY =
   makeStateKey<UserLogin | null>('SSR_AUTH_USER');
 
-const SSR_AUTH_API =
-  'http://localhost:3001/auth/ssr-user';
-
 // =====================================================
 // RESPONSE INTERFACE
 // =====================================================
 
 interface SsrAuthResponse {
-  statusCode?: number;
+  authenticated?: boolean;
+
   message?: string;
 
   user?: UserLogin | null;
@@ -56,14 +60,10 @@ interface SsrAuthResponse {
   data?: UserLogin | {
     user?: UserLogin | null;
   } | null;
-
-  timestamp?: string;
-  path?: string;
 }
 
 // =====================================================
 // AUTH PUBLIC ROUTES
-// KHÔNG CẦN KHÔI PHỤC PHIÊN ĐĂNG NHẬP
 // =====================================================
 
 const AUTH_PUBLIC_PATHS = [
@@ -81,24 +81,39 @@ function isAuthPublicPage(path: string): boolean {
 }
 
 // =====================================================
-// CONVERT API ERROR
+// EXTRACT USER FROM BFF RESPONSE
 // =====================================================
 
-function toApiError(error: unknown): ApiErrorResponse {
-  const httpError = error as HttpErrorResponse;
+function extractUser(
+  response: SsrAuthResponse | null,
+): UserLogin | null {
 
-  return {
-    statusCode: httpError.status || 500,
+  if (!response) {
+    return null;
+  }
 
-    message:
-      httpError.error?.message ||
-      httpError.message ||
-      'Không thể khôi phục phiên đăng nhập.',
+  // BFF trả về { user: {...} }
+  if (response.user) {
+    return response.user;
+  }
 
-    timestamp: new Date().toISOString(),
+  const payload = response.data;
 
-    path: '',
-  };
+  if (!payload) {
+    return null;
+  }
+
+  // BFF trả về { data: { user: {...} } }
+  if ('user' in payload) {
+    return payload.user ?? null;
+  }
+
+  // BFF trả về { data: {...user fields} }
+  if ('userId' in payload) {
+    return payload as UserLogin;
+  }
+
+  return null;
 }
 
 // =====================================================
@@ -113,8 +128,6 @@ export const authInitializer = async () => {
 
   const http = inject(HttpClient);
 
-  const authService = inject(AuthService);
-
   const transferState = inject(TransferState);
 
   const request = inject(REQUEST, {
@@ -123,11 +136,11 @@ export const authInitializer = async () => {
 
   const document = inject(DOCUMENT);
 
-  let user: UserLogin | null = null;
-
   const isServer = isPlatformServer(platformId);
 
   const isBrowser = isPlatformBrowser(platformId);
+
+  let user: UserLogin | null = null;
 
   // ===================================================
   // GET CURRENT PATH
@@ -148,8 +161,7 @@ export const authInitializer = async () => {
   }
 
   // ===================================================
-  // SKIP AUTH INITIALIZER
-  // LOGIN / REGISTER / FORGOT / VERIFY
+  // SKIP PUBLIC AUTH PAGES
   // ===================================================
 
   if (isAuthPublicPage(currentPath)) {
@@ -158,6 +170,13 @@ export const authInitializer = async () => {
       '[AuthInitializer] Bỏ qua khôi phục phiên tại:',
       currentPath,
     );
+
+    if (isServer) {
+      transferState.set(
+        SSR_AUTH_USER_KEY,
+        null,
+      );
+    }
 
     store.dispatch(
       AuthActions.restoreUser({
@@ -173,7 +192,7 @@ export const authInitializer = async () => {
   }
 
   // ===================================================
-  // SERVER: GET USER FROM REFRESH COOKIE
+  // SERVER: RESTORE USER THROUGH BFF
   // ===================================================
 
   if (isServer) {
@@ -184,9 +203,13 @@ export const authInitializer = async () => {
 
       try {
 
+        console.log(
+          '[AuthInitializer] SSR: Đang khôi phục session qua BFF...',
+        );
+
         const response = await firstValueFrom(
           http.get<SsrAuthResponse>(
-            SSR_AUTH_API,
+            BFF_SESSION_API,
             {
               headers: new HttpHeaders({
                 Cookie: cookie,
@@ -197,33 +220,32 @@ export const authInitializer = async () => {
           ),
         );
 
-        const payload = response?.data;
+        user = extractUser(response);
 
-        if (payload && 'user' in payload) {
-
-          user = payload.user ?? null;
-
-        } else if (payload && 'userId' in payload) {
-
-          user = payload as UserLogin;
-
-        } else {
-
-          user = response?.user ?? null;
-
-        }
+        console.log(
+          '[AuthInitializer] SSR: Khôi phục session thành công:',
+          !!user,
+        );
 
       } catch (error) {
 
-        console.error(
-          '[AuthInitializer] SSR lấy user thất bại:',
-          (error as HttpErrorResponse).status,
+        const httpError = error as HttpErrorResponse;
+
+        console.warn(
+          '[AuthInitializer] SSR: Không thể khôi phục session:',
+          httpError.status,
         );
 
         user = null;
-
       }
 
+    } else {
+
+      console.log(
+        '[AuthInitializer] SSR: Không tìm thấy cookie.',
+      );
+
+      user = null;
     }
 
     // -----------------------------------------------
@@ -236,7 +258,7 @@ export const authInitializer = async () => {
     );
 
     // -----------------------------------------------
-    // RESTORE USER
+    // RESTORE USER TO NGRX
     // -----------------------------------------------
 
     store.dispatch(
@@ -269,11 +291,54 @@ export const authInitializer = async () => {
         SSR_AUTH_USER_KEY,
       );
 
+      console.log(
+        '[AuthInitializer] Browser: Khôi phục user từ SSR TransferState.',
+      );
+
     } else {
 
-      user = null;
+      // ---------------------------------------------
+      // CLIENT-SIDE RENDERING / NO TRANSFER STATE
+      // ---------------------------------------------
 
+      try {
+
+        console.log(
+          '[AuthInitializer] Browser: Kiểm tra session qua BFF...',
+        );
+
+        const response = await firstValueFrom(
+          http.get<SsrAuthResponse>(
+            BFF_SESSION_API,
+            {
+              withCredentials: true,
+            },
+          ),
+        );
+
+        user = extractUser(response);
+
+        console.log(
+          '[AuthInitializer] Browser: Khôi phục session thành công:',
+          !!user,
+        );
+
+      } catch (error) {
+
+        const httpError = error as HttpErrorResponse;
+
+        console.warn(
+          '[AuthInitializer] Browser: Không thể khôi phục session:',
+          httpError.status,
+        );
+
+        user = null;
+      }
     }
+
+    // -----------------------------------------------
+    // RESTORE USER TO NGRX
+    // -----------------------------------------------
 
     store.dispatch(
       AuthActions.restoreUser({
@@ -281,53 +346,12 @@ export const authInitializer = async () => {
       }),
     );
 
-    // =================================================
-    // REFRESH ACCESS TOKEN
-    // =================================================
-
-    try {
-
-      console.log(
-        '[AuthInitializer] Bắt đầu khôi phục access token',
-      );
-
-      const response = await firstValueFrom(
-        authService.refreshOnce(),
-      );
-
-      console.log(
-        '[AuthInitializer] Refresh thành công',
-      );
-
-      store.dispatch(
-        AuthActions.refreshSuccess({
-          response,
-        }),
-      );
-
-    } catch (error) {
-
-      console.warn(
-        '[AuthInitializer] Refresh thất bại:',
-        (error as HttpErrorResponse).status,
-      );
-
-      store.dispatch(
-        AuthActions.refreshFailure({
-          error: toApiError(error),
-        }),
-      );
-
-    }
-
-    // =================================================
+    // -----------------------------------------------
     // AUTH INITIALIZED
-    // =================================================
+    // -----------------------------------------------
 
     store.dispatch(
       AuthActions.authInitialized(),
     );
-
   }
-
 };

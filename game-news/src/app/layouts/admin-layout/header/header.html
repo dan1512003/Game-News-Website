@@ -1,7 +1,12 @@
+
+<!-- =====================================================
+     SIDE OVERLAY
+===================================================== -->
+
 <div
-    class="side-overlay"
-    [class.open]="isSideNavOpen"
-    (click)="toggleSideNav()">
+  class="side-overlay"
+  [class.open]="isSideNavOpen"
+  (click)="toggleSideNav()">
 </div>
 
 
@@ -10,320 +15,235 @@
 ===================================================== -->
 
 <div
-    class="sidebar"
-    [class.open]="isSideNavOpen">
+  class="sidebar"
+  [class.open]="isSideNavOpen">
 
-    <!-- SIDEBAR HEADER -->
+  <!-- SIDEBAR HEADER -->
 
-    <div class="sidebar-header">
+  <div class="sidebar-header">
 
-        <div class="sidebar-logo">
-            <i class="fa-solid fa-diamond"></i>
-        </div>
+    <div class="sidebar-logo">
+      <i class="fa-solid fa-diamond"></i>
+    </div>
+
+    <div class="sidebar-brand">
+
+      <span class="sidebar-title">
+        <span class="sidebar-title-1">GAME</span>
+        <span class="sidebar-title-2">ZONE</span>
+      </span>
+
+      <span class="sidebar-role">Admin</span>
+
+    </div>
+
+    <!-- NÚT ĐÓNG MOBILE -->
+
+    <div
+      class="sidebar-close"
+      (click)="closeSideNav()">
+
+      <i class="fa-solid fa-xmark"></i>
+
+    </div>
+
+  </div>
 
 
-        <div class="sidebar-brand">
+  <!-- =================================================
+       SIDEBAR NAVIGATION
+  ================================================== -->
 
-            <span class="sidebar-title">
+  <nav class="sidebar-nav">
 
-                <span class="sidebar-title-1">
-                    GAME
-                </span>
+    <!-- TỔNG QUAN -->
 
-                <span class="sidebar-title-2">
-                    ZONE
-                </span>
+    <div class="sidebar-menu-item">
 
-            </span>
+      <a
+        href="/admin/"
+        class="sidebar-menu-link"
+        [class.active]="isActive('/admin/')">
 
-            <span class="sidebar-role">
-                Admin
-            </span>
+        <span class="sidebar-menu-active"></span>
+        <span class="sidebar-menu-icon">📊</span>
+        <span class="sidebar-menu-text">Tổng quan</span>
 
-        </div>
-
-
-        <!-- Nút đóng mobile -->
-
-        <div
-            class="sidebar-close"
-            (click)="toggleSideNav()">
-
-            <i class="fa-solid fa-xmark"></i>
-
-        </div>
+      </a>
 
     </div>
 
 
-    <!-- =================================================
-         SIDEBAR NAVIGATION
-    ================================================== -->
+    <!-- NỘI DUNG -->
 
-    <nav class="sidebar-nav">
+    <div class="sidebar-section">
 
+      <p class="sidebar-section-title">
+        Nội dung
+      </p>
 
-        <!-- TỔNG QUAN -->
+      <!-- TIN TỨC -->
 
-        <div class="sidebar-menu-item">
+      <div class="sidebar-menu-item">
 
-            <a
-                routerLink="/admin/"
-                routerLinkActive="active"
-                [routerLinkActiveOptions]="{
-                    exact: true
-                }"
-                class="sidebar-menu-link"
-                (click)="closeSideNav()">
+        <a
+          href="/admin/news"
+          class="sidebar-menu-link"
+          [class.active]="isActive('/admin/news')">
 
-                <span class="sidebar-menu-active"></span>
+          <span class="sidebar-menu-active"></span>
+          <span class="sidebar-menu-icon">📰</span>
+          <span class="sidebar-menu-text">Tin tức</span>
 
-                <span class="sidebar-menu-icon">
-                    📊
-                </span>
+        </a>
 
-                <span class="sidebar-menu-text">
-                    Tổng quan
-                </span>
+      </div>
 
-            </a>
 
-        </div>
+      <!-- DANH MỤC -->
 
+      <div class="sidebar-menu-item">
 
-        <!-- NỘI DUNG -->
+        <a
+          href="/admin/category"
+          class="sidebar-menu-link"
+          [class.active]="isActive('/admin/category')">
 
-        <div class="sidebar-section">
+          <span class="sidebar-menu-active"></span>
+          <span class="sidebar-menu-icon">🗂️</span>
+          <span class="sidebar-menu-text">Danh mục</span>
 
-            <p class="sidebar-section-title">
-                Nội dung
-            </p>
+        </a>
 
+      </div>
 
-            <!-- TIN TỨC -->
 
-            <div class="sidebar-menu-item">
+      <!-- THẺ -->
 
-                <a
-                    routerLink="/admin/news"
-                    routerLinkActive="active"
-                    [routerLinkActiveOptions]="{
-                        exact: false
-                    }"
-                    class="sidebar-menu-link"
-                    (click)="closeSideNav()">
+      <div class="sidebar-menu-item">
 
-                    <span class="sidebar-menu-active"></span>
+        <a
+          href="/admin/tags"
+          class="sidebar-menu-link"
+          [class.active]="isActive('/admin/tags')">
 
-                    <span class="sidebar-menu-icon">
-                        📰
-                    </span>
+          <span class="sidebar-menu-active"></span>
+          <span class="sidebar-menu-icon">🏷️</span>
+          <span class="sidebar-menu-text">Thẻ</span>
 
-                    <span class="sidebar-menu-text">
-                        Tin tức
-                    </span>
+        </a>
 
-                </a>
+      </div>
 
-            </div>
 
+      <!-- BÌNH LUẬN -->
 
-            <!-- DANH MỤC -->
+      <div class="sidebar-menu-item">
 
-            <div class="sidebar-menu-item">
+        <a
+          href="/admin/comment"
+          class="sidebar-menu-link"
+          [class.active]="isActive('/admin/comment')">
 
-                <a
-                    routerLink="/admin/category"
-                    routerLinkActive="active"
-                    [routerLinkActiveOptions]="{
-                        exact: false
-                    }"
-                    class="sidebar-menu-link"
-                    (click)="closeSideNav()">
+          <span class="sidebar-menu-active"></span>
+          <span class="sidebar-menu-icon">💬</span>
+          <span class="sidebar-menu-text">Bình luận</span>
 
-                    <span class="sidebar-menu-active"></span>
+        </a>
 
-                    <span class="sidebar-menu-icon">
-                        🗂️
-                    </span>
-
-                    <span class="sidebar-menu-text">
-                        Danh mục
-                    </span>
-
-                </a>
-
-            </div>
-
-
-            <!-- THẺ -->
-
-            <div class="sidebar-menu-item">
-
-                <a
-                    routerLink="/admin/tags"
-                    routerLinkActive="active"
-                    [routerLinkActiveOptions]="{
-                        exact: false
-                    }"
-                    class="sidebar-menu-link"
-                    (click)="closeSideNav()">
-
-                    <span class="sidebar-menu-active"></span>
-
-                    <span class="sidebar-menu-icon">
-                        🏷️
-                    </span>
-
-                    <span class="sidebar-menu-text">
-                        Thẻ
-                    </span>
-
-                </a>
-
-            </div>
-
-
-            <!-- BÌNH LUẬN -->
-
-            <div class="sidebar-menu-item">
-
-                <a
-                    routerLink="/admin/comment"
-                    routerLinkActive="active"
-                    [routerLinkActiveOptions]="{
-                        exact: false
-                    }"
-                    class="sidebar-menu-link"
-                    (click)="closeSideNav()">
-
-                    <span class="sidebar-menu-active"></span>
-
-                    <span class="sidebar-menu-icon">
-                        💬
-                    </span>
-
-                    <span class="sidebar-menu-text">
-                        Bình luận
-                    </span>
-
-                </a>
-
-            </div>
-
-        </div>
-
-
-        <!-- HỆ THỐNG -->
-
-        <div class="sidebar-section">
-
-            <p class="sidebar-section-title">
-                Hệ thống
-            </p>
-
-
-            <!-- NGƯỜI DÙNG -->
-
-            <div class="sidebar-menu-item">
-
-                <a
-                    routerLink="/admin/users"
-                    routerLinkActive="active"
-                    [routerLinkActiveOptions]="{
-                        exact: false
-                    }"
-                    class="sidebar-menu-link"
-                    (click)="closeSideNav()">
-
-                    <span class="sidebar-menu-active"></span>
-
-                    <span class="sidebar-menu-icon">
-                        👤
-                    </span>
-
-                    <span class="sidebar-menu-text">
-                        Người dùng
-                    </span>
-
-                </a>
-
-            </div>
-
-
-            <!-- HỒ SƠ -->
-
-            <div class="sidebar-menu-item">
-
-                <a
-                    routerLink="/admin/profile"
-                    routerLinkActive="active"
-                    [routerLinkActiveOptions]="{
-                        exact: false
-                    }"
-                    class="sidebar-menu-link"
-                    (click)="closeSideNav()">
-
-                    <span class="sidebar-menu-active"></span>
-
-                    <span class="sidebar-menu-icon">
-                        ⚙
-                    </span>
-
-                    <span class="sidebar-menu-text">
-                        Hồ sơ của tôi
-                    </span>
-
-                </a>
-
-            </div>
-
-        </div>
-
-    </nav>
-
-
-    <!-- =================================================
-         SIDEBAR FOOTER
-    ================================================== -->
-
-    <div class="sidebar-footer">
-
-        <div class="sidebar-footer-item">
-
-            <a
-                routerLink="/"
-                class="sidebar-footer-link"
-                (click)="closeSideNav()">
-
-                <span class="sidebar-menu-icon">
-
-                    <svg
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg">
-
-                        <path
-                            d="M3 10.5L12 3L21 10.5V21H15V15H9V21H3V10.5Z"
-                            stroke="#4A4540"
-                            stroke-width="2"
-                            stroke-linejoin="round"/>
-
-                    </svg>
-
-                </span>
-
-                <span class="sidebar-footer-text">
-                    Về trang chủ
-                </span>
-
-            </a>
-
-        </div>
+      </div>
 
     </div>
+
+
+    <!-- HỆ THỐNG -->
+
+    <div class="sidebar-section">
+
+      <p class="sidebar-section-title">
+        Hệ thống
+      </p>
+
+      <!-- NGƯỜI DÙNG -->
+
+      <div class="sidebar-menu-item">
+
+        <a
+          href="/admin/users"
+          class="sidebar-menu-link"
+          [class.active]="isActive('/admin/users')">
+
+          <span class="sidebar-menu-active"></span>
+          <span class="sidebar-menu-icon">👤</span>
+          <span class="sidebar-menu-text">Người dùng</span>
+
+        </a>
+
+      </div>
+
+
+      <!-- HỒ SƠ -->
+
+      <div class="sidebar-menu-item">
+
+        <a
+          href="/admin/profile"
+          class="sidebar-menu-link"
+          [class.active]="isActive('/admin/profile')">
+
+          <span class="sidebar-menu-active"></span>
+          <span class="sidebar-menu-icon">⚙</span>
+          <span class="sidebar-menu-text">Hồ sơ của tôi</span>
+
+        </a>
+
+      </div>
+
+    </div>
+
+  </nav>
+
+
+  <!-- =================================================
+       SIDEBAR FOOTER
+  ================================================== -->
+
+  <div class="sidebar-footer">
+
+    <div class="sidebar-footer-item">
+
+      <a
+        href="/"
+        class="sidebar-footer-link">
+
+        <span class="sidebar-menu-icon">
+
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg">
+
+            <path
+              d="M3 10.5L12 3L21 10.5V21H15V15H9V21H3V10.5Z"
+              stroke="#4A4540"
+              stroke-width="2"
+              stroke-linejoin="round"/>
+
+          </svg>
+
+        </span>
+
+        <span class="sidebar-footer-text">
+          Về trang chủ
+        </span>
+
+      </a>
+
+    </div>
+
+  </div>
 
 </div>
 
@@ -334,76 +254,72 @@
 
 <div class="header">
 
-    <div class="header-left">
+  <div class="header-left">
 
-        <!-- NÚT 3 GẠCH -->
+    <!-- NÚT 3 GẠCH -->
 
-        <button
-            type="button"
-            class="header-menu-button"
-            (click)="toggleSideNav()">
+    <button
+      type="button"
+      class="header-menu-button"
+      (click)="toggleSideNav()">
 
-            <span class="sidebar-menu-icon">
+      <span class="sidebar-menu-icon">
 
-                <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    xmlns="http://www.w3.org/2000/svg">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg">
 
-                    <path
-                        d="M4 6H20M4 12H20M4 18H20"
-                        stroke="#4A4540"
-                        stroke-width="2"
-                        stroke-linecap="round"/>
+          <path
+            d="M4 6H20M4 12H20M4 18H20"
+            stroke="#4A4540"
+            stroke-width="2"
+            stroke-linecap="round"/>
 
-                </svg>
+        </svg>
 
-            </span>
+      </span>
 
-        </button>
+    </button>
 
+    <span class="header-title">
+      Admin
+    </span>
 
-        <span class="header-title">
-            Admin
-        </span>
-
-    </div>
-
-
-    <!-- =================================================
-         USER
-    ================================================== -->
-
-    <div class="header-right">
-
-        @if (user(); as currentUser) {
-
-            <div class="header-avatar">
-
-                {{ currentUser.username
-                    ?.charAt(0)
-                    ?.toUpperCase()
-                }}
-
-            </div>
+  </div>
 
 
-            <div class="header-user-info">
+  <!-- USER -->
 
-                <p class="header-role">
-                    {{ currentUser.role }}
-                </p>
+  <div class="header-right">
 
-                <p class="header-user-name">
-                    {{ currentUser.username }}
-                </p>
+    @if (user(); as currentUser) {
 
-            </div>
+      <div class="header-avatar">
 
-        }
+        {{ currentUser.username
+          ?.charAt(0)
+          ?.toUpperCase()
+        }}
 
-    </div>
+      </div>
+
+      <div class="header-user-info">
+
+        <p class="header-role">
+          {{ currentUser.role }}
+        </p>
+
+        <p class="header-user-name">
+          {{ currentUser.username }}
+        </p>
+
+      </div>
+
+    }
+
+  </div>
 
 </div>

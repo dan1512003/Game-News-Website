@@ -119,7 +119,7 @@ loadUsers$ = createEffect(() =>
     switchMap(({ query }) =>
       this.userService.getAll(query).pipe(
         // Delay kết quả API 5 giây để test loading
-        delay(5000),
+        // delay(3000),
 
         map((response) =>
           UserActions.loadUsersSuccess({

@@ -97,13 +97,13 @@
   align-items: center;
   justify-content: center;
 
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
 
-  border: 1px solid rgba(248, 113, 113, 0.45);
+ border: 1px solid rgba(255, 92, 0, .35);
   border-radius: 50%;
 
-  color: #f87171;
+  color: #ff5c00;
 
   font-family: var(--font-display, sans-serif);
   font-size: 26px;
@@ -113,7 +113,7 @@
 .article-state-code {
   margin-top: 20px;
 
-  color: #f87171;
+  color: #ff5c00;
 
   font-family: var(--font-display, sans-serif);
   font-size: clamp(42px, 8vw, 72px);
@@ -137,7 +137,7 @@
 }
 
 /* HOME BUTTON */
-
+/* 
 .article-state-home {
   display: inline-flex;
   align-items: center;
@@ -171,7 +171,7 @@
   border-color: #e05200;
   background: #e05200;
   transform: translateY(-2px);
-}
+} */
 
 /* =========================================================
    ARTICLE CONTAINER

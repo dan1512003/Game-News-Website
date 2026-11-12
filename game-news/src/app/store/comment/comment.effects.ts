@@ -98,7 +98,7 @@ export class CommentEffects {
 loadComments$ = createEffect(() =>
   this.actions$.pipe(
     ofType(CommentActions.loadComments),
-    delay(5000),
+    // delay(5000),
     switchMap(({ query }) =>
       this.commentService.getAll(query).pipe(
         map((response) =>

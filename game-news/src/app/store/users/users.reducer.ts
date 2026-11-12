@@ -9,31 +9,30 @@ import * as UserActions from './users.actions';
 export const userReducer = createReducer(
   initialUserState,
 
-  // Dashboard: bắt đầu tải
-  on(UserActions.loadUserDashboardStats, (state) => ({
+on(UserActions.loadUserDashboardStats, (state) => ({
+  ...state,
+  dashboardStatsLoading: true,
+  dashboardStatsError: null,
+})),
+
+on(
+  UserActions.loadUserDashboardStatsSuccess,
+  (state, { stats }) => ({
     ...state,
-    dashboardStatsLoading: true,
-  })),
+    dashboardStats: stats,
+    dashboardStatsLoading: false,
+    dashboardStatsError: null,
+  }),
+),
 
-  // Dashboard: tải thành công
-  on(
-    UserActions.loadUserDashboardStatsSuccess,
-    (state, { stats }) => ({
-      ...state,
-      dashboardStats: stats,
-      dashboardStatsLoading: false,
-    }),
-  ),
-
-  // Dashboard: tải thất bại
-  on(
-    UserActions.loadUserDashboardStatsFailure,
-    (state, { error }) => ({
-      ...state,
-      dashboardStatsLoading: false,
-      error,
-    }),
-  ),
+on(
+  UserActions.loadUserDashboardStatsFailure,
+  (state, { error }) => ({
+    ...state,
+    dashboardStatsLoading: false,
+    dashboardStatsError: error,
+  }),
+),
 
   // Danh sách
 // ==========================================================

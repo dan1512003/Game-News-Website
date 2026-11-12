@@ -17,6 +17,9 @@ import {
 
 import { ApiErrorResponse } from '../../shared/models/auth/auth.model';
 
+
+
+
 // =========================
 // LOAD LIST
 // =========================
@@ -35,6 +38,7 @@ export const loadNewsFailure = createAction(
   '[News] Load News Failure',
   props<{ error: ApiErrorResponse }>(),
 );
+
 
 // =========================
 // LOAD DETAIL
@@ -208,6 +212,10 @@ export const clearNewsError = createAction(
   '[News] Clear Error',
 );
 
+// Đóng modal lỗi 403, không xóa API error
+export const dismissForbiddenError = createAction(
+  '[News] Dismiss Forbidden Error',
+);
 // =========================
 // DASHBOARD STATS
 // =========================

@@ -1,12 +1,8 @@
 import {
   Component,
+  HostListener,
   inject,
 } from '@angular/core';
-
-import {
-  RouterLink,
-  RouterLinkActive,
-} from '@angular/router';
 
 import {
   Store,
@@ -22,10 +18,7 @@ import {
 
   standalone: true,
 
-  imports: [
-    RouterLink,
-    RouterLinkActive,
-  ],
+  imports: [],
 
   templateUrl: './header.html',
 
@@ -37,24 +30,16 @@ export class Header {
   // DEPENDENCIES
   // ==========================================
 
-  private readonly store =
-    inject(Store);
+  private readonly store = inject(Store);
 
 
   // ==========================================
   // NGRX
   // ==========================================
 
-  /**
-   * User hiện tại.
-   *
-   * Signal tự động cập nhật khi
-   * AuthState.user thay đổi.
-   */
-  readonly user =
-    this.store.selectSignal(
-      selectAuthUser,
-    );
+  readonly user = this.store.selectSignal(
+    selectAuthUser,
+  );
 
 
   // ==========================================
@@ -68,16 +53,54 @@ export class Header {
   // SIDEBAR
   // ==========================================
 
+  /**
+   * Mở hoặc đóng sidebar.
+   */
   toggleSideNav(): void {
-
-    this.isSideNavOpen =
-      !this.isSideNavOpen;
+    this.isSideNavOpen = !this.isSideNavOpen;
   }
 
 
+  /**
+   * Đóng sidebar.
+   */
   closeSideNav(): void {
-
     this.isSideNavOpen = false;
+  }
+
+
+  /**
+   * Đóng sidebar sau khi trang mới
+   * được trình duyệt tải và hiển thị.
+   *
+   * pageshow chạy sau khi trang được tải,
+   * kể cả khi khôi phục từ BFCache.
+   */
+  @HostListener('window:pageshow')
+  onPageShow(): void {
+    this.closeSideNav();
+  }
+
+
+  // ==========================================
+  // ACTIVE MENU
+  // ==========================================
+
+  isActive(path: string): boolean {
+
+    if (typeof window === 'undefined') {
+      return false;
+    }
+
+    const currentPath = window.location.pathname;
+
+    if (path === '/admin/') {
+      return currentPath === '/admin' ||
+        currentPath === '/admin/';
+    }
+
+    return currentPath === path ||
+      currentPath.startsWith(`${path}/`);
   }
 
 }

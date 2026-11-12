@@ -14,12 +14,14 @@ import {
   effect,
   HostListener,
   inject,
-  Inject,
   OnInit,
   PLATFORM_ID,
   signal,
   computed,
   ViewChild,
+  PendingTasks,
+  TransferState,
+  makeStateKey,
 } from '@angular/core';
 
 import { Action, Store } from '@ngrx/store';
@@ -32,8 +34,11 @@ import {
   toApiPageError,
 } from '../../../shared/utils/api-error.util';
 
+import { ApiErrorResponse } from '../../../shared/models/auth/auth.model';
+
 // NEWS
 import * as NewsActions from '../../../store/news/news.actions';
+
 import {
   selectNewsDashboardStats,
   selectNewsDashboardStatsLoading,
@@ -41,6 +46,7 @@ import {
 
 // COMMENT
 import * as CommentActions from '../../../store/comment/comment.actions';
+
 import {
   selectCommentDashboardStats,
   selectCommentDashboardStatsLoading,
@@ -48,6 +54,7 @@ import {
 
 // USER
 import * as UserActions from '../../../store/users/users.actions';
+
 import {
   selectUserDashboardStats,
   selectUserDashboardStatsLoading,
@@ -55,6 +62,7 @@ import {
 
 // CATEGORY
 import * as CategoryActions from '../../../store/category/category.actions';
+
 import {
   selectCategoryDashboardStats,
   selectCategoryDashboardStatsLoading,
@@ -62,6 +70,7 @@ import {
 
 // TAG
 import * as TagActions from '../../../store/tag/tag.actions';
+
 import {
   selectTagDashboardStats,
   selectTagDashboardStatsLoading,
@@ -69,6 +78,7 @@ import {
 
 // NOTIFICATION
 import * as NotificationActions from '../../../store/notifications/store/notification.actions';
+
 import {
   selectActivities,
   selectNotificationLoading,
@@ -76,6 +86,56 @@ import {
   selectDailyViews,
   selectTotalDailyViews,
 } from '../../../store/notifications/store/notification.selectors';
+
+// ============================================================
+// DASHBOARD TRANSFER STATE
+// ============================================================
+
+type DashboardRequestName =
+  | 'news'
+  | 'comment'
+  | 'user'
+  | 'category'
+  | 'tag'
+  | 'activities'
+  | 'dailyViews';
+
+type DashboardRequestAction =
+  | ReturnType<typeof NewsActions.loadNewsDashboardStatsSuccess>
+  | ReturnType<typeof NewsActions.loadNewsDashboardStatsFailure>
+  | ReturnType<typeof CommentActions.loadCommentDashboardStatsSuccess>
+  | ReturnType<typeof CommentActions.loadCommentDashboardStatsFailure>
+  | ReturnType<typeof UserActions.loadUserDashboardStatsSuccess>
+  | ReturnType<typeof UserActions.loadUserDashboardStatsFailure>
+  | ReturnType<typeof CategoryActions.loadCategoryDashboardStatsSuccess>
+  | ReturnType<typeof CategoryActions.loadCategoryDashboardStatsFailure>
+  | ReturnType<typeof TagActions.loadTagDashboardStatsSuccess>
+  | ReturnType<typeof TagActions.loadTagDashboardStatsFailure>
+  | ReturnType<typeof NotificationActions.loadActivitiesSuccess>
+  | ReturnType<typeof NotificationActions.loadActivitiesFailure>
+  | ReturnType<typeof NotificationActions.loadDailyViewsSuccess>
+  | ReturnType<typeof NotificationActions.loadDailyViewsFailure>;
+
+interface DashboardTransferPayload {
+  results: Partial<
+    Record<DashboardRequestName, DashboardRequestAction>
+  >;
+}
+
+const DASHBOARD_TRANSFER_KEY =
+  makeStateKey<DashboardTransferPayload>(
+    'gamezone-dashboard-initial-data',
+  );
+
+const DASHBOARD_REQUESTS: DashboardRequestName[] = [
+  'news',
+  'comment',
+  'user',
+  'category',
+  'tag',
+  'activities',
+  'dailyViews',
+];
 
 @Component({
   selector: 'app-dashboard',
@@ -89,10 +149,10 @@ export class Dashboard implements OnInit {
   private readonly actions$ = inject(Actions);
   private readonly destroyRef = inject(DestroyRef);
 
-  @Inject(PLATFORM_ID)
   private readonly platformId = inject(PLATFORM_ID);
-
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly transferState = inject(TransferState);
+  private readonly pendingTasks = inject(PendingTasks);
 
   @ViewChild('chartContainer')
   chartContainer!: ElementRef<HTMLDivElement>;
@@ -107,6 +167,10 @@ export class Dashboard implements OnInit {
     return isPlatformBrowser(this.platformId);
   }
 
+  private get isServer(): boolean {
+    return !this.isBrowser;
+  }
+
   private dispatchBrowser(action: Action): void {
     if (!this.isBrowser) {
       return;
@@ -116,18 +180,94 @@ export class Dashboard implements OnInit {
   }
 
   // ============================================================
-  // PAGE LOADING / PAGE ERROR
+  // DEBUG HELPERS
   // ============================================================
 
-  private readonly completedRequests = signal<Set<string>>(
-    new Set(),
-  );
+  /**
+   * Log kết quả từng request.
+   *
+   * ApiErrorResponse:
+   * - statusCode
+   * - message
+   * - path
+   * - timestamp
+   */
+  private logRequest(
+    name: DashboardRequestName,
+    action: DashboardRequestAction,
+  ): void {
+    const isFailure = action.type.endsWith('Failure');
 
-  private readonly requiredRequests = 6;
+    const error = isFailure
+      ? (
+          action as Action & {
+            error?: ApiErrorResponse;
+          }
+        ).error
+      : null;
+
+    const details = {
+      request: name,
+      actionType: action.type,
+      result: isFailure ? 'FAILURE' : 'SUCCESS',
+
+      statusCode: error?.statusCode ?? null,
+      message: error?.message ?? null,
+      path: error?.path ?? null,
+      timestamp: error?.timestamp ?? null,
+
+      error,
+      action,
+
+      platform: this.isServer ? 'SSR' : 'BROWSER',
+      time: new Date().toISOString(),
+    };
+
+    if (isFailure) {
+      console.error(
+        `[DASHBOARD][${name.toUpperCase()}] REQUEST FAILURE`,
+        details,
+      );
+    } else {
+      console.log(
+        `[DASHBOARD][${name.toUpperCase()}] REQUEST SUCCESS`,
+        details,
+      );
+    }
+  }
+
+  // ============================================================
+  // INITIAL DASHBOARD REQUESTS
+  // ============================================================
+
+  private readonly completedRequests = signal<
+    Set<DashboardRequestName>
+  >(new Set());
+
+  private readonly requiredRequests =
+    DASHBOARD_REQUESTS.length;
 
   readonly hasLoadedDashboard = computed(
-    () => this.completedRequests().size >= this.requiredRequests,
+    () =>
+      this.completedRequests().size >=
+      this.requiredRequests,
   );
+
+  private readonly requestErrors = signal<
+    Partial<Record<DashboardRequestName, ApiErrorResponse>>
+  >({});
+
+  private readonly ssrResults: Partial<
+    Record<DashboardRequestName, DashboardRequestAction>
+  > = {};
+
+  private pendingTaskCleanup: (() => void) | null = null;
+
+  private ssrTransferCompleted = false;
+
+  // ============================================================
+  // PAGE LOADING
+  // ============================================================
 
   readonly pageLoading = computed(() => {
     return (
@@ -141,18 +281,254 @@ export class Dashboard implements OnInit {
     );
   });
 
-  readonly pageError = computed<ApiPageError | null>(() => {
-    const error = this.activitiesError();
+  // ============================================================
+  // PAGE ERROR
+  // ============================================================
 
-    return error ? toApiPageError(error) : null;
+  /**
+   * ApiErrorResponse -> ApiPageError
+   *
+   * ApiErrorResponse:
+   * statusCode, message, path, timestamp
+   *
+   * ApiPageError:
+   * status, name, message
+   */
+  readonly pageError = computed<ApiPageError | null>(() => {
+    const errors = this.requestErrors();
+
+    const error =
+      errors.news ??
+      errors.comment ??
+      errors.user ??
+      errors.category ??
+      errors.tag ??
+      errors.activities ??
+      errors.dailyViews ??
+      null;
+
+    const result = error
+      ? toApiPageError(error)
+      : null;
+
+    console.log(
+      '[DASHBOARD][PAGE ERROR COMPUTED]',
+      {
+        rawError: error,
+
+        backendError: error
+          ? {
+              statusCode: error.statusCode,
+              message: error.message,
+              path: error.path,
+              timestamp: error.timestamp,
+            }
+          : null,
+
+        pageError: result
+          ? {
+              status: result.status,
+              name: result.name,
+              message: result.message,
+            }
+          : null,
+
+        hasError: !!result,
+      },
+    );
+
+    return result;
   });
 
-  private markRequestCompleted(name: string): void {
+  // ============================================================
+  // DEBUG REQUEST ERRORS
+  // ============================================================
+
+  private logRequestErrors(): void {
+    const errors = this.requestErrors();
+
+    console.group(
+      '[DASHBOARD DEBUG] REQUEST ERRORS',
+    );
+
+    for (const name of DASHBOARD_REQUESTS) {
+      const error = errors[name];
+
+      console.log(
+        `[${name.toUpperCase()}]`,
+        {
+          hasError: !!error,
+          statusCode: error?.statusCode ?? null,
+          message: error?.message ?? null,
+          path: error?.path ?? null,
+          timestamp: error?.timestamp ?? null,
+          error,
+        },
+      );
+    }
+
+    console.log(
+      'Completed requests:',
+      [...this.completedRequests()],
+    );
+
+    console.log(
+      'Total completed:',
+      this.completedRequests().size,
+    );
+
+    console.log(
+      'Required requests:',
+      this.requiredRequests,
+    );
+
+    console.groupEnd();
+  }
+
+  // ============================================================
+  // MARK REQUEST COMPLETED
+  // ============================================================
+
+  private markRequestCompleted(
+    name: DashboardRequestName,
+    action: DashboardRequestAction,
+  ): void {
+    const completed = this.completedRequests();
+
+    const alreadyCompleted = completed.has(name);
+
+    const isFailure = action.type.endsWith('Failure');
+
+    console.log(
+      '[DASHBOARD][ACTION RECEIVED]',
+      {
+        request: name,
+        actionType: action.type,
+        alreadyCompleted,
+        isFailure,
+        platform: this.isServer ? 'SSR' : 'BROWSER',
+        action,
+      },
+    );
+
+    // Tránh xử lý lại request đã hoàn thành.
+    if (alreadyCompleted) {
+      console.warn(
+        `[DASHBOARD][${name.toUpperCase()}] REQUEST ALREADY COMPLETED - BỎ QUA`,
+        action,
+      );
+
+      return;
+    }
+
+    if (isFailure) {
+      const error = (
+        action as Action & {
+          error: ApiErrorResponse;
+        }
+      ).error;
+
+      this.logRequest(name, action);
+
+      this.requestErrors.update(current => ({
+        ...current,
+        [name]: error,
+      }));
+    } else {
+      this.logRequest(name, action);
+
+      this.requestErrors.update(current => {
+        const next = { ...current };
+
+        delete next[name];
+
+        return next;
+      });
+    }
+
     this.completedRequests.update(current => {
       const next = new Set(current);
+
       next.add(name);
+
       return next;
     });
+
+    this.logRequestErrors();
+
+    // Chỉ SSR lưu action vào TransferState.
+    if (this.isServer) {
+      this.ssrResults[name] = action;
+
+      this.completeSsrTransferIfReady();
+    }
+  }
+
+  // ============================================================
+  // COMPLETE SSR TRANSFER
+  // ============================================================
+
+  private completeSsrTransferIfReady(): void {
+    if (this.ssrTransferCompleted) {
+      return;
+    }
+
+    if (!this.hasLoadedDashboard()) {
+      return;
+    }
+
+    const hasAllResults = DASHBOARD_REQUESTS.every(
+      name => !!this.ssrResults[name],
+    );
+
+    if (!hasAllResults) {
+      console.error(
+        '[DASHBOARD][SSR] Thiếu kết quả TransferState',
+        {
+          completed: [...this.completedRequests()],
+          ssrResults: this.ssrResults,
+        },
+      );
+
+      return;
+    }
+
+    this.transferState.set(
+      DASHBOARD_TRANSFER_KEY,
+      {
+        results: { ...this.ssrResults },
+      },
+    );
+
+    this.ssrTransferCompleted = true;
+
+    console.log(
+      '[DASHBOARD][SSR] Đã lưu đủ 7 kết quả vào TransferState',
+      {
+        requests: Object.keys(this.ssrResults),
+        errors: this.requestErrors(),
+      },
+    );
+
+    this.releasePendingTask();
+  }
+
+  // ============================================================
+  // RELEASE PENDING TASK
+  // ============================================================
+
+  private releasePendingTask(): void {
+    if (!this.pendingTaskCleanup) {
+      return;
+    }
+
+    this.pendingTaskCleanup();
+
+    this.pendingTaskCleanup = null;
+
+    console.log(
+      '[DASHBOARD][SSR] PendingTasks đã được giải phóng',
+    );
   }
 
   // ============================================================
@@ -232,7 +608,7 @@ export class Dashboard implements OnInit {
   );
 
   // ============================================================
-  // DAILY VIEWS - NGRX STORE
+  // DAILY VIEWS
   // ============================================================
 
   readonly dailyViews = this.store.selectSignal(
@@ -271,7 +647,7 @@ export class Dashboard implements OnInit {
   }
 
   // ============================================================
-  // CHART DATA - NGRX STORE
+  // CHART DATA
   // ============================================================
 
   readonly viewData = () =>
@@ -296,7 +672,7 @@ export class Dashboard implements OnInit {
 
   areaD = '';
 
-  private readonly API_URL = 'http://localhost:3001';
+  private readonly API_URL = 'http://localhost:3002';
 
   // ============================================================
   // CONSTRUCTOR
@@ -304,7 +680,7 @@ export class Dashboard implements OnInit {
 
   constructor() {
     // ========================================================
-    // KHỞI TẠO CHART
+    // INITIALIZE CHART
     // ========================================================
 
     afterNextRender(() => {
@@ -313,6 +689,7 @@ export class Dashboard implements OnInit {
       }
 
       this.updateWidthAndChart();
+
       this.cdr.detectChanges();
     });
 
@@ -332,6 +709,45 @@ export class Dashboard implements OnInit {
     });
 
     // ========================================================
+    // DEBUG REQUEST ERRORS
+    // ========================================================
+
+    effect(() => {
+      this.logRequestErrors();
+    });
+
+    // ========================================================
+    // DEBUG PAGE ERROR
+    // ========================================================
+
+    effect(() => {
+      const error = this.pageError();
+
+      console.group(
+        '[DASHBOARD DEBUG] PAGE ERROR',
+      );
+
+      console.log('pageError:', error);
+
+      console.log(
+        'status:',
+        error?.status ?? null,
+      );
+
+      console.log(
+        'name:',
+        error?.name ?? null,
+      );
+
+      console.log(
+        'message:',
+        error?.message ?? null,
+      );
+
+      console.groupEnd();
+    });
+
+    // ========================================================
     // NEWS STATS
     // ========================================================
 
@@ -344,17 +760,7 @@ export class Dashboard implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(action => {
-        this.markRequestCompleted('news');
-
-        if (
-          action.type ===
-          NewsActions.loadNewsDashboardStatsSuccess.type
-        ) {
-          console.log(
-            '✅ [DASHBOARD] News stats thành công:',
-            action,
-          );
-        }
+        this.markRequestCompleted('news', action);
       });
 
     // ========================================================
@@ -370,7 +776,7 @@ export class Dashboard implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(action => {
-        this.markRequestCompleted('comment');
+        this.markRequestCompleted('comment', action);
       });
 
     // ========================================================
@@ -386,7 +792,7 @@ export class Dashboard implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(action => {
-        this.markRequestCompleted('user');
+        this.markRequestCompleted('user', action);
       });
 
     // ========================================================
@@ -402,7 +808,7 @@ export class Dashboard implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(action => {
-        this.markRequestCompleted('category');
+        this.markRequestCompleted('category', action);
       });
 
     // ========================================================
@@ -418,7 +824,23 @@ export class Dashboard implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(action => {
-        this.markRequestCompleted('tag');
+        this.markRequestCompleted('tag', action);
+      });
+
+    // ========================================================
+    // ACTIVITIES
+    // ========================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          NotificationActions.loadActivitiesSuccess,
+          NotificationActions.loadActivitiesFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(action => {
+        this.markRequestCompleted('activities', action);
       });
 
     // ========================================================
@@ -434,25 +856,24 @@ export class Dashboard implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(action => {
-        this.markRequestCompleted('dailyViews');
+        this.markRequestCompleted('dailyViews', action);
       });
 
     // ========================================================
-    // NOTIFICATION ACTION LOG
+    // WEBSOCKET ACTION LOG
     // ========================================================
 
     this.actions$
       .pipe(
         ofType(
-          NotificationActions.loadDailyViewsSuccess,
           NotificationActions.updateDailyViews,
-          NotificationActions.loadDailyViewsFailure,
+          NotificationActions.addActivity,
         ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(action => {
         console.log(
-          '[DASHBOARD] Notification action:',
+          '[DASHBOARD] WebSocket notification:',
           action,
         );
       });
@@ -462,7 +883,11 @@ export class Dashboard implements OnInit {
     // ========================================================
 
     this.destroyRef.onDestroy(() => {
-      console.log('[DASHBOARD] Component destroyed');
+      console.log(
+        '[DASHBOARD] Component destroyed',
+      );
+
+      this.releasePendingTask();
 
       if (!this.isBrowser) {
         return;
@@ -479,72 +904,181 @@ export class Dashboard implements OnInit {
   // ============================================================
 
   ngOnInit(): void {
-    console.log('[DASHBOARD] Bắt đầu khởi tạo Dashboard');
+    console.log(
+      '[DASHBOARD] Bắt đầu khởi tạo Dashboard',
+      {
+        platform: this.isServer ? 'SSR' : 'BROWSER',
+        hasTransferState: this.transferState.hasKey(
+          DASHBOARD_TRANSFER_KEY,
+        ),
+      },
+    );
 
-    if (!this.isBrowser) {
-      console.log(
-        '[DASHBOARD] SSR detected - bỏ qua dispatch',
-      );
+    if (this.isServer) {
+      this.initializeSsrDashboard();
 
       return;
     }
 
+    this.initializeBrowserDashboard();
+  }
+
+  // ============================================================
+  // SSR INITIAL LOAD
+  // ============================================================
+
+  private initializeSsrDashboard(): void {
+    console.log(
+      '[DASHBOARD][SSR] Bắt đầu tải 7 request',
+    );
+
     this.completedRequests.set(new Set());
 
+    this.requestErrors.set({});
+
+    this.ssrTransferCompleted = false;
+
+    this.pendingTaskCleanup =
+      this.pendingTasks.add();
+
+    this.dispatchInitialRequests();
+
+    console.log(
+      '[DASHBOARD][SSR] Đã dispatch các request ban đầu',
+    );
+  }
+
+  // ============================================================
+  // BROWSER INITIAL LOAD
+  // ============================================================
+
+  private initializeBrowserDashboard(): void {
     // ========================================================
-    // NEWS
+    // TRANSFER STATE AVAILABLE
     // ========================================================
 
+    if (
+      this.transferState.hasKey(
+        DASHBOARD_TRANSFER_KEY,
+      )
+    ) {
+      console.log(
+        '[DASHBOARD][BROWSER] Khôi phục dữ liệu từ SSR',
+      );
+
+      const payload = this.transferState.get(
+        DASHBOARD_TRANSFER_KEY,
+        { results: {} },
+      );
+
+      this.transferState.remove(
+        DASHBOARD_TRANSFER_KEY,
+      );
+
+      this.completedRequests.set(new Set());
+
+      this.requestErrors.set({});
+
+      let restoredCount = 0;
+
+      for (const name of DASHBOARD_REQUESTS) {
+        const action = payload.results[name];
+
+        if (!action) {
+          console.error(
+            `[DASHBOARD][BROWSER] Thiếu kết quả TransferState: ${name}`,
+          );
+
+          continue;
+        }
+
+        restoredCount++;
+
+        console.log(
+          `[DASHBOARD][BROWSER] Khôi phục ${name}`,
+          action,
+        );
+
+        // Actions subscription sẽ tự nhận action,
+        // cập nhật completedRequests và requestErrors.
+        this.store.dispatch(action);
+      }
+
+      console.log(
+        '[DASHBOARD][BROWSER] Hoàn tất khôi phục TransferState',
+        {
+          restoredCount,
+          requiredRequests: this.requiredRequests,
+        },
+      );
+    } else {
+      // ======================================================
+      // NO TRANSFER STATE
+      // ======================================================
+
+      console.warn(
+        '[DASHBOARD][BROWSER] Không có TransferState - tải API',
+      );
+
+      this.completedRequests.set(new Set());
+
+      this.requestErrors.set({});
+
+      this.dispatchInitialRequests();
+    }
+
+    // WebSocket chỉ chạy trên Browser.
     this.dispatchBrowser(
+      NotificationActions.connectNotifications(),
+    );
+  }
+
+  // ============================================================
+  // DISPATCH INITIAL REQUESTS
+  // ============================================================
+
+  private dispatchInitialRequests(): void {
+    console.log(
+      '[DASHBOARD] DISPATCH INITIAL REQUESTS',
+      {
+        requests: DASHBOARD_REQUESTS,
+        platform: this.isServer ? 'SSR' : 'BROWSER',
+      },
+    );
+
+    // NEWS
+    this.store.dispatch(
       NewsActions.loadNewsDashboardStats(),
     );
 
-    // ========================================================
     // COMMENT
-    // ========================================================
-
-    this.dispatchBrowser(
+    this.store.dispatch(
       CommentActions.loadCommentDashboardStats(),
     );
 
-    // ========================================================
     // USER
-    // ========================================================
-
-    this.dispatchBrowser(
+    this.store.dispatch(
       UserActions.loadUserDashboardStats(),
     );
 
-    // ========================================================
     // CATEGORY
-    // ========================================================
-
-    this.dispatchBrowser(
+    this.store.dispatch(
       CategoryActions.loadCategoryDashboardStats(),
     );
 
-    // ========================================================
     // TAG
-    // ========================================================
-
-    this.dispatchBrowser(
+    this.store.dispatch(
       TagActions.loadTagDashboardStats(),
     );
 
-    // ========================================================
-    // NOTIFICATION
-    // ========================================================
-
-    this.dispatchBrowser(
+    // ACTIVITIES
+    this.store.dispatch(
       NotificationActions.loadActivities(),
     );
 
-    this.dispatchBrowser(
+    // DAILY VIEWS
+    this.store.dispatch(
       NotificationActions.loadDailyViews(),
-    );
-
-    this.dispatchBrowser(
-      NotificationActions.connectNotifications(),
     );
   }
 
@@ -561,12 +1095,10 @@ export class Dashboard implements OnInit {
 
     const path = thumbnail.trim();
 
-    // URL đầy đủ thì giữ nguyên
     if (/^https?:\/\//i.test(path)) {
       return path;
     }
 
-    // Ghép URL backend với đường dẫn ảnh
     return `${this.API_URL}/${path.replace(/^\/+/, '')}`;
   }
 
@@ -600,8 +1132,11 @@ export class Dashboard implements OnInit {
 
     const style = window.getComputedStyle(el);
 
-    this.padLeft = parseFloat(style.paddingLeft) || 0;
-    this.padRight = parseFloat(style.paddingRight) || 0;
+    this.padLeft =
+      parseFloat(style.paddingLeft) || 0;
+
+    this.padRight =
+      parseFloat(style.paddingRight) || 0;
 
     const newWidth = el.clientWidth;
 
@@ -625,12 +1160,16 @@ export class Dashboard implements OnInit {
 
     if (data.length < 2 || this.W <= 0) {
       this.lineD = '';
+
       this.areaD = '';
+
       return;
     }
 
     const min = Math.min(...data);
+
     const max = Math.max(...data);
+
     const range = max - min || 1;
 
     const drawWidth = Math.max(
@@ -641,7 +1180,8 @@ export class Dashboard implements OnInit {
     const points = data.map((value, index) => {
       const x =
         this.padLeft +
-        (index / (data.length - 1)) * drawWidth;
+        (index / (data.length - 1)) *
+          drawWidth;
 
       const y =
         this.H -

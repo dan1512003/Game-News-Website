@@ -5,39 +5,38 @@ import {
 } from '@angular/common';
 
 import {
+  afterNextRender,
   Component,
   DestroyRef,
   OnInit,
   computed,
   inject,
-  signal,
+  makeStateKey,
+  PendingTasks,
   PLATFORM_ID,
+  signal,
+  TransferState,
 } from '@angular/core';
 
-import {
-  FormsModule,
-} from '@angular/forms';
+import { FormsModule } from '@angular/forms';
 
-import {
-  Store,
-} from '@ngrx/store';
+import { ActivatedRoute } from '@angular/router';
+
+import { Store } from '@ngrx/store';
 
 import {
   Actions,
   ofType,
 } from '@ngrx/effects';
 
-import {
-  takeUntilDestroyed,
-} from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import {
   filter,
+  take,
 } from 'rxjs';
 
-import type {
-  AppState,
-} from '../../../app.state';
+import type { AppState } from '../../../app.state';
 
 import {
   User,
@@ -45,6 +44,7 @@ import {
   UserStatus,
   UpdateUserDto,
   UserQuery,
+  UserListResponse,
 } from '../../../store/users/models/users.model';
 
 import * as UserActions
@@ -52,10 +52,6 @@ import * as UserActions
 
 import * as UserSelectors
   from '../../../store/users/users.selectors';
-
-// ==========================================================
-// API ERROR UTILITY
-// ==========================================================
 
 import {
   ApiPageError,
@@ -65,6 +61,26 @@ import {
   isApiForbiddenError,
   toApiPageError,
 } from '../../../shared/utils/api-error.util';
+
+// ==========================================================
+// SSR TRANSFER STATE
+// ==========================================================
+
+type UserLoadError =
+  ReturnType<
+    typeof UserActions.loadUsersFailure
+  >['error'];
+
+interface UserPageTransfer {
+  response: UserListResponse | null;
+  error: UserLoadError | null;
+  loaded: boolean;
+}
+
+const USER_PAGE_TRANSFER_KEY =
+  makeStateKey<UserPageTransfer>(
+    'GAMEZONE_USER_PAGE_TRANSFER',
+  );
 
 // ==========================================================
 // COMPONENT
@@ -81,25 +97,65 @@ import {
   templateUrl: './users.html',
 })
 export class Users implements OnInit {
+
+  // ========================================================
+  // INJECT
+  // ========================================================
+
   private readonly store = inject(Store<AppState>);
 
   private readonly actions$ = inject(Actions);
 
   private readonly destroyRef = inject(DestroyRef);
 
-  // ==========================================================
-  // PLATFORM
-  // ==========================================================
-
   private readonly platformId = inject(PLATFORM_ID);
+
+  private readonly transferState = inject(TransferState);
+
+  private readonly pendingTasks = inject(PendingTasks);
+
+  private readonly route = inject(ActivatedRoute);
 
   private readonly isBrowser = isPlatformBrowser(
     this.platformId,
   );
 
-  // ==========================================================
+  // ========================================================
+  // CONFIG
+  // ========================================================
+
+  readonly PER_PAGE = 3;
+
+  private releasePendingTask: (() => void) | null = null;
+
+  private initialRequestCompleted = false;
+
+  // ========================================================
+  // SUCCESS FLASH MESSAGE
+  // ========================================================
+
+  private readonly SUCCESS_MESSAGE_STORAGE_KEY =
+    'GAMEZONE_USERS_SUCCESS_MESSAGE';
+
+  readonly refreshingAfterMutation = signal(false);
+
+  readonly pendingSuccessMessage = signal<string | null>(
+    null,
+  );
+
+  readonly visibleSuccessMessage = computed(() => {
+    if (this.refreshingAfterMutation()) {
+      return null;
+    }
+
+    return this.pendingSuccessMessage();
+  });
+
+  private successMessageTimeout: number | null = null;
+
+  // ========================================================
   // STORE SIGNALS
-  // ==========================================================
+  // ========================================================
 
   private readonly usersSignal = this.store.selectSignal(
     UserSelectors.selectAllUsers,
@@ -117,12 +173,10 @@ export class Users implements OnInit {
     UserSelectors.selectUserCounts,
   );
 
-  // Loading riêng cho danh sách người dùng
   private readonly usersLoadingSignal = this.store.selectSignal(
     UserSelectors.selectUsersLoading,
   );
 
-  // Loading riêng cho chi tiết người dùng
   private readonly loadingSignal = this.store.selectSignal(
     UserSelectors.selectUserLoading,
   );
@@ -143,11 +197,10 @@ export class Users implements OnInit {
     UserSelectors.selectUserSuccessMessage,
   );
 
-  // ==========================================================
-  // CONFIG
-  // ==========================================================
+  // ========================================================
+  // CONFIG ROLE
+  // ========================================================
 
-  readonly PER_PAGE = 3;
   readonly roleFilterTabs: {
     key: 'all' | User['role'];
     label: string;
@@ -212,9 +265,9 @@ export class Users implements OnInit {
     banned: '#ef4444',
   };
 
-  // ==========================================================
+  // ========================================================
   // STATE
-  // ==========================================================
+  // ========================================================
 
   get items(): User[] {
     return this.usersSignal();
@@ -224,12 +277,10 @@ export class Users implements OnInit {
     return this.selectedUserSignal();
   }
 
-  // Loading danh sách
   get loading(): boolean {
     return this.usersLoadingSignal();
   }
 
-  // Loading chi tiết user
   get detailLoading(): boolean {
     return this.loadingSignal();
   }
@@ -254,59 +305,49 @@ export class Users implements OnInit {
     return this.countsSignal();
   }
 
-  // ==========================================================
+  // ========================================================
   // PAGE LOADING
-  // ==========================================================
+  // ========================================================
 
-  // Đánh dấu lần tải danh sách đầu tiên đã hoàn tất
   readonly hasLoadedUsers = signal(false);
 
-  // Loading toàn trang trong lần tải đầu tiên
   readonly pageLoading = computed(
-    () => !this.hasLoadedUsers(),
+    () =>  
+  
+ this.loading 
+   
+   ,
   );
 
-  // ==========================================================
+  readonly showTableLoading = computed(
+    () => this.loading && this.usersSignal().length===0,
+  );
+
+  // ========================================================
   // PAGE ERROR
-  // ==========================================================
+  // ========================================================
 
-  private readonly currentPageError = computed(() => {
-    return this.errorSignal() ?? null;
-  });
+  private readonly currentPageError = computed(
+    () => this.errorSignal() ?? null,
+  );
 
-  // ==========================================================
-  // FORBIDDEN ERROR
-  // ==========================================================
-
-  readonly forbiddenError = computed(() => {
-    return isApiForbiddenError(
-      this.currentPageError(),
-    );
-  });
-
-  // ==========================================================
-  // NORMAL API ERROR
-  // ==========================================================
+  readonly forbiddenError = computed(() =>
+    isApiForbiddenError(this.currentPageError()),
+  );
 
   readonly pageError = computed<ApiPageError | null>(() => {
     const error = this.currentPageError();
 
-    if (!error) {
+    if (!error || isApiForbiddenError(error)) {
       return null;
     }
 
-    // 403 sử dụng modal riêng
-    if (isApiForbiddenError(error)) {
-      return null;
-    }
-
-    // Các lỗi còn lại hiển thị trên trang
     return toApiPageError(error);
   });
 
-  // ==========================================================
+  // ========================================================
   // NG-RX ACTION TRACKING
-  // ==========================================================
+  // ========================================================
 
   private trackAllActions(): void {
     this.actions$
@@ -356,35 +397,12 @@ export class Users implements OnInit {
           'color: #ff4444; font-weight: bold; font-size: 13px;',
         );
 
-        console.error(
-          'Action thất bại:',
-          action.type,
-        );
-
-        console.error(
-          'Action payload:',
-          action,
-        );
-
-        console.error(
-          'Error:',
-          error,
-        );
-
-        console.error(
-          'HTTP Status:',
-          status,
-        );
-
-        console.error(
-          'HTTP Status Name:',
-          statusName,
-        );
-
-        console.error(
-          'Error Message:',
-          message,
-        );
+        console.error('Action thất bại:', action.type);
+        console.error('Action payload:', action);
+        console.error('Error:', error);
+        console.error('HTTP Status:', status);
+        console.error('HTTP Status Name:', statusName);
+        console.error('Error Message:', message);
 
         console.groupEnd();
       });
@@ -395,9 +413,9 @@ export class Users implements OnInit {
     this.trackFailedActions();
   }
 
-  // ==========================================================
+  // ========================================================
   // PAGINATION
-  // ==========================================================
+  // ========================================================
 
   currentPage = 1;
 
@@ -423,60 +441,62 @@ export class Users implements OnInit {
       this.total,
     );
   }
-get paginationItems(): (number | 'dots')[] {
-  const total = this.totalPages;
-  const current = this.currentPage;
 
-  if (total <= 0) {
-    return [];
-  }
+  get paginationItems(): (number | 'dots')[] {
+    const total = this.totalPages;
 
-  if (total <= 6) {
-    return Array.from(
-      { length: total },
-      (_, index) => index + 1,
-    );
-  }
+    const current = this.currentPage;
 
-  if (current <= 3) {
+    if (total <= 0) {
+      return [];
+    }
+
+    if (total <= 6) {
+      return Array.from(
+        { length: total },
+        (_, index) => index + 1,
+      );
+    }
+
+    if (current <= 3) {
+      return [
+        1,
+        2,
+        3,
+        4,
+        'dots',
+        total - 1,
+        total,
+      ];
+    }
+
+    if (current >= total - 2) {
+      return [
+        1,
+        2,
+        'dots',
+        total - 3,
+        total - 2,
+        total - 1,
+        total,
+      ];
+    }
+
     return [
       1,
       2,
-      3,
-      4,
+      'dots',
+      current - 1,
+      current,
       'dots',
       total - 1,
       total,
     ];
   }
 
-  if (current >= total - 2) {
-    return [
-      1,
-      2,
-      'dots',
-      total - 3,
-      total - 2,
-      total - 1,
-      total,
-    ];
-  }
-
-  return [
-    1,
-    2,
-    'dots',
-    current - 1,
-    current,
-    'dots',
-    total - 1,
-    total,
-  ];
-}
-
-  // ==========================================================
+  // ========================================================
   // SEARCH & FILTER
-  // ==========================================================
+  // ========================================================
 
   search = '';
 
@@ -484,9 +504,9 @@ get paginationItems(): (number | 'dots')[] {
 
   statusFilter: UserStatus | '' = '';
 
-  // ==========================================================
+  // ========================================================
   // MODALS
-  // ==========================================================
+  // ========================================================
 
   deleteItem: User | null = null;
 
@@ -500,69 +520,50 @@ get paginationItems(): (number | 'dots')[] {
 
   private deletingLastItemOnPage = false;
 
-  // ==========================================================
-  // INITIALIZE
-  // ==========================================================
+  // ========================================================
+  // QUERY FROM URL
+  // ========================================================
 
-  ngOnInit(): void {
-    // SSR không thực hiện API hoặc đăng ký action tracking
-    if (!this.isBrowser) {
-      return;
-    }
+  private initializeQueryFromUrl(): void {
+    const params = this.route.snapshot.queryParamMap;
 
-    // Chỉ Browser mới theo dõi NgRx actions
-    this.initializeActionTracking();
+    const page = Number(
+      params.get('page') ?? 1,
+    );
 
-    // Theo dõi lần tải danh sách đầu tiên
-    this.actions$
-      .pipe(
-        ofType(
-          UserActions.loadUsersSuccess,
-          UserActions.loadUsersFailure,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        this.hasLoadedUsers.set(true);
-      });
+    this.currentPage =
+      Number.isInteger(page) && page > 0
+        ? page
+        : 1;
 
-    // Cập nhật user thành công
-    this.actions$
-      .pipe(
-        ofType(UserActions.updateUserSuccess),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        this.loadUsers();
-      });
+    this.search =
+      params.get('search')?.trim() ?? '';
 
-    // Xóa user thành công
-    this.actions$
-      .pipe(
-        ofType(UserActions.deleteUserSuccess),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        if (
-          this.deletingLastItemOnPage &&
-          this.currentPage > 1
-        ) {
-          this.currentPage--;
-        }
+    const role = params.get('role');
 
-        this.deletingLastItemOnPage = false;
-        this.deleteItem = null;
+    const validRole = this.roleFilterTabs.find(
+      (item) => item.key === role,
+    );
 
-        this.loadUsers();
-      });
+    this.roleFilter = validRole
+      ? validRole.key as 'all' | User['role']
+      : 'all';
 
-    // Browser mới tải danh sách lần đầu
-    this.loadUsers();
+    const status = params.get('status');
+
+    const validStatus = this.statusFilterTabs.find(
+      (item) => item.key === status,
+    );
+
+    this.statusFilter =
+      validStatus && validStatus.key !== 'all'
+        ? validStatus.key
+        : '';
   }
 
-  // ==========================================================
+  // ========================================================
   // QUERY
-  // ==========================================================
+  // ========================================================
 
   private buildQuery(): UserQuery {
     return {
@@ -583,17 +584,323 @@ get paginationItems(): (number | 'dots')[] {
     };
   }
 
-  // ==========================================================
-  // LOAD USERS
-  // ==========================================================
+  // ========================================================
+  // FULL DOCUMENT NAVIGATION
+  // ========================================================
 
-  loadUsers(): void {
-    // Chỉ Browser mới được gọi API
+  private navigateToPage(params?: {
+    page?: number;
+    search?: string;
+    role?: 'all' | User['role'];
+    status?: UserStatus | '';
+  }): void {
     if (!this.isBrowser) {
       return;
     }
 
-    // Không tự động gọi lại API khi đang bị 403
+    const query = this.buildQuery();
+
+    const page = params?.page ?? query.page ?? 1;
+
+    const search = params?.search ?? this.search;
+
+    const role = params?.role ?? this.roleFilter;
+
+    const status = params?.status ?? this.statusFilter;
+
+    const url = new URL(window.location.href);
+
+    url.search = '';
+
+    url.searchParams.set(
+      'page',
+      String(page),
+    );
+
+    if (search.trim()) {
+      url.searchParams.set(
+        'search',
+        search.trim(),
+      );
+    }
+
+    if (role !== 'all') {
+      url.searchParams.set(
+        'role',
+        role,
+      );
+    }
+
+    if (status) {
+      url.searchParams.set(
+        'status',
+        status,
+      );
+    }
+
+    window.location.href = url.toString();
+  }
+
+  // ========================================================
+  // SSR INITIALIZE
+  // ========================================================
+
+  private initializeServer(): void {
+    this.releasePendingTask =
+      this.pendingTasks.add();
+
+    this.destroyRef.onDestroy(() => {
+      this.releasePendingTask?.();
+
+      this.releasePendingTask = null;
+    });
+
+    this.actions$
+      .pipe(
+        ofType(
+          UserActions.loadUsersSuccess,
+          UserActions.loadUsersFailure,
+        ),
+        take(1),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        if (this.initialRequestCompleted) {
+          return;
+        }
+
+        this.initialRequestCompleted = true;
+
+        if (
+          action.type ===
+          UserActions.loadUsersSuccess.type
+        ) {
+          this.finishServerRequest({
+            response: action.response,
+            error: null,
+            loaded: true,
+          });
+
+          return;
+        }
+
+        this.finishServerRequest({
+          response: null,
+          error: action.error,
+          loaded: true,
+        });
+      });
+
+    this.store.dispatch(
+      UserActions.loadUsers({
+        query: this.buildQuery(),
+      }),
+    );
+  }
+
+  // ========================================================
+  // COMPLETE SERVER REQUEST
+  // ========================================================
+
+  private finishServerRequest(
+    transfer: UserPageTransfer,
+  ): void {
+    if (!this.initialRequestCompleted) {
+      return;
+    }
+
+    this.transferState.set(
+      USER_PAGE_TRANSFER_KEY,
+      transfer,
+    );
+
+    this.hasLoadedUsers.set(true);
+
+    this.releasePendingTask?.();
+
+    this.releasePendingTask = null;
+  }
+
+  // ========================================================
+  // BROWSER INITIALIZE
+  // ========================================================
+
+  private initializeBrowser(): void {
+    if (
+      this.transferState.hasKey(
+        USER_PAGE_TRANSFER_KEY,
+      )
+    ) {
+      this.restoreTransferState();
+
+      return;
+    }
+
+    this.loadUsers();
+  }
+
+  // ========================================================
+  // RESTORE TRANSFER STATE
+  // ========================================================
+
+  private restoreTransferState(): void {
+    const transfer = this.transferState.get(
+      USER_PAGE_TRANSFER_KEY,
+      {
+        response: null,
+        error: null,
+        loaded: false,
+      },
+    );
+
+    this.transferState.remove(
+      USER_PAGE_TRANSFER_KEY,
+    );
+
+    if (transfer.error) {
+      this.store.dispatch(
+        UserActions.loadUsersFailure({
+          error: transfer.error,
+        }),
+      );
+
+      this.hasLoadedUsers.set(true);
+
+      return;
+    }
+
+    if (transfer.response) {
+      this.store.dispatch(
+        UserActions.loadUsersSuccess({
+          response: transfer.response,
+        }),
+      );
+
+      this.hasLoadedUsers.set(true);
+
+      return;
+    }
+
+    this.loadUsers();
+  }
+
+  // ========================================================
+  // SUCCESS FLASH MESSAGE
+  // ========================================================
+
+  private restoreSuccessMessageAfterRender(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    let message: string | null = null;
+
+    try {
+      message = sessionStorage.getItem(
+        this.SUCCESS_MESSAGE_STORAGE_KEY,
+      );
+
+      if (message) {
+        sessionStorage.removeItem(
+          this.SUCCESS_MESSAGE_STORAGE_KEY,
+        );
+      }
+    } catch {
+      return;
+    }
+
+    if (!message) {
+      return;
+    }
+
+    this.pendingSuccessMessage.set(message);
+
+    this.clearSuccessMessageTimeout();
+
+    this.successMessageTimeout = window.setTimeout(
+      () => {
+        this.pendingSuccessMessage.set(null);
+
+        this.successMessageTimeout = null;
+      },
+      5000,
+    );
+  }
+
+  private clearSuccessMessageTimeout(): void {
+    if (
+      !this.isBrowser ||
+      this.successMessageTimeout === null
+    ) {
+      return;
+    }
+
+    window.clearTimeout(
+      this.successMessageTimeout,
+    );
+
+    this.successMessageTimeout = null;
+  }
+
+  // ========================================================
+  // START MUTATION REFRESH
+  // ========================================================
+
+  private startMutationRefresh(
+    fallbackMessage: string,
+  ): void {
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
+    const message =
+      this.successMessageSignal()?.trim() ||
+      fallbackMessage;
+
+    this.refreshingAfterMutation.set(true);
+
+    try {
+      sessionStorage.setItem(
+        this.SUCCESS_MESSAGE_STORAGE_KEY,
+        message,
+      );
+    } catch {
+      // Tiếp tục reload nếu sessionStorage lỗi.
+    }
+
+    if (
+      this.deletingLastItemOnPage &&
+      this.currentPage > 1
+    ) {
+      this.currentPage = Math.max(
+        1,
+        this.currentPage - 1,
+      );
+    }
+
+    this.navigateToPage({
+      page: this.currentPage,
+      search: this.search,
+      role: this.roleFilter,
+      status: this.statusFilter,
+    });
+  }
+
+  // ========================================================
+  // LOAD USERS
+  // ========================================================
+
+  loadUsers(): void {
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
     if (this.forbiddenError()) {
       return;
     }
@@ -605,6 +912,10 @@ get paginationItems(): (number | 'dots')[] {
     );
   }
 
+  // ========================================================
+  // USER DATA
+  // ========================================================
+
   get filteredUsers(): User[] {
     return this.items;
   }
@@ -613,49 +924,83 @@ get paginationItems(): (number | 'dots')[] {
     return this.items;
   }
 
-  // ==========================================================
-  // PAGINATION
-  // ==========================================================
+  // ========================================================
+  // CHANGE PAGE
+  // ========================================================
 
   changePage(page: number): void {
     if (
+      !this.isBrowser ||
       page < 1 ||
       page > this.totalPages ||
-      page === this.currentPage
+      page === this.currentPage ||
+      this.refreshingAfterMutation()
     ) {
       return;
     }
 
-    this.currentPage = page;
-    this.loadUsers();
+    this.navigateToPage({
+      page,
+    });
   }
 
-  // ==========================================================
+  // ========================================================
   // SEARCH
-  // ==========================================================
+  // ========================================================
 
   onSearch(): void {
-    this.currentPage = 1;
-    this.loadUsers();
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
+    this.navigateToPage({
+      page: 1,
+      search: this.search,
+    });
   }
 
   clearSearch(): void {
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
     this.search = '';
-    this.currentPage = 1;
-    this.loadUsers();
+
+    this.navigateToPage({
+      page: 1,
+      search: '',
+    });
   }
 
-  // ==========================================================
+  // ========================================================
   // FILTER ROLE
-  // ==========================================================
+  // ========================================================
 
-  selectRoleFilter(role: 'all' | User['role']): void {
-    this.roleFilter = role;
-    this.currentPage = 1;
-    this.loadUsers();
+  selectRoleFilter(
+    role: 'all' | User['role'],
+  ): void {
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
+    this.navigateToPage({
+      page: 1,
+      role,
+    });
   }
 
-  getRoleCount(role: 'all' | User['role']): number {
+  getRoleCount(
+    role: 'all' | User['role'],
+  ): number {
     if (role === 'all') {
       return this.counts.byRole
         ? this.counts.all
@@ -665,17 +1010,29 @@ get paginationItems(): (number | 'dots')[] {
     return this.counts.byRole[role] ?? 0;
   }
 
-  // ==========================================================
+  // ========================================================
   // FILTER STATUS
-  // ==========================================================
+  // ========================================================
 
-  selectStatusFilter(status: UserStatus | ''): void {
-    this.statusFilter = status;
-    this.currentPage = 1;
-    this.loadUsers();
+  selectStatusFilter(
+    status: UserStatus | '',
+  ): void {
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
+    this.navigateToPage({
+      page: 1,
+      status,
+    });
   }
 
-  getStatusCount(status: 'all' | UserStatus): number {
+  getStatusCount(
+    status: 'all' | UserStatus,
+  ): number {
     if (status === 'all') {
       return this.counts.all;
     }
@@ -683,12 +1040,15 @@ get paginationItems(): (number | 'dots')[] {
     return this.counts.byStatus[status] ?? 0;
   }
 
-  // ==========================================================
+  // ========================================================
   // VIEW DETAIL
-  // ==========================================================
+  // ========================================================
 
   openView(user: User): void {
-    if (!this.isBrowser) {
+    if (
+      !this.isBrowser ||
+      this.refreshingAfterMutation()
+    ) {
       return;
     }
 
@@ -705,17 +1065,37 @@ get paginationItems(): (number | 'dots')[] {
     this.viewItem = null;
   }
 
-  // ==========================================================
+  // ========================================================
   // EDIT USER
-  // ==========================================================
+  // ========================================================
 
   openEdit(user: User): void {
-    this.editItem = { ...user };
+    if (
+      !this.isBrowser ||
+      this.submitting ||
+      this.deleting ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
+    this.editItem = {
+      ...user,
+    };
+
     this.editRole = user.role;
+
     this.editStatus = user.status;
   }
 
   closeEdit(): void {
+    if (
+      this.submitting ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
     this.editItem = null;
   }
 
@@ -723,7 +1103,9 @@ get paginationItems(): (number | 'dots')[] {
     if (
       !this.isBrowser ||
       !this.editItem ||
-      this.submitting
+      this.submitting ||
+      this.deleting ||
+      this.refreshingAfterMutation()
     ) {
       return;
     }
@@ -739,15 +1121,22 @@ get paginationItems(): (number | 'dots')[] {
         dto,
       }),
     );
-
-    this.closeEdit();
   }
 
-  // ==========================================================
+  // ========================================================
   // DELETE USER
-  // ==========================================================
+  // ========================================================
 
   openDelete(user: User): void {
+    if (
+      !this.isBrowser ||
+      this.deleting ||
+      this.submitting ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
     this.deleteItem = user;
 
     this.deletingLastItemOnPage =
@@ -756,7 +1145,15 @@ get paginationItems(): (number | 'dots')[] {
   }
 
   closeDelete(): void {
+    if (
+      this.deleting ||
+      this.refreshingAfterMutation()
+    ) {
+      return;
+    }
+
     this.deleteItem = null;
+
     this.deletingLastItemOnPage = false;
   }
 
@@ -764,7 +1161,9 @@ get paginationItems(): (number | 'dots')[] {
     if (
       !this.isBrowser ||
       !this.deleteItem ||
-      this.deleting
+      this.deleting ||
+      this.submitting ||
+      this.refreshingAfterMutation()
     ) {
       return;
     }
@@ -780,9 +1179,9 @@ get paginationItems(): (number | 'dots')[] {
     );
   }
 
-  // ==========================================================
+  // ========================================================
   // COMMENTS
-  // ==========================================================
+  // ========================================================
 
   getUserComments(
     user: User | UserDetail,
@@ -790,31 +1189,45 @@ get paginationItems(): (number | 'dots')[] {
     return this.getDetail(user)?.comments ?? [];
   }
 
-  getCommentTotal(user: User | UserDetail): number {
+  getCommentTotal(
+    user: User | UserDetail,
+  ): number {
     return this.getDetail(user)?.comment_total ?? 0;
   }
 
-  getCommentApproved(user: User | UserDetail): number {
+  getCommentApproved(
+    user: User | UserDetail,
+  ): number {
     return this.getUserComments(user)
-      .filter(item => item.status === 'approved')
+      .filter(
+        (item) => item.status === 'approved',
+      )
       .length;
   }
 
-  getCommentPending(user: User | UserDetail): number {
+  getCommentPending(
+    user: User | UserDetail,
+  ): number {
     return this.getUserComments(user)
-      .filter(item => item.status === 'pending')
+      .filter(
+        (item) => item.status === 'pending',
+      )
       .length;
   }
 
-  getCommentSpam(user: User | UserDetail): number {
+  getCommentSpam(
+    user: User | UserDetail,
+  ): number {
     return this.getUserComments(user)
-      .filter(item => item.status === 'spam')
+      .filter(
+        (item) => item.status === 'spam',
+      )
       .length;
   }
 
-  // ==========================================================
+  // ========================================================
   // AUTHOR NEWS
-  // ==========================================================
+  // ========================================================
 
   isWriter(user: User): boolean {
     return (
@@ -825,7 +1238,9 @@ get paginationItems(): (number | 'dots')[] {
   }
 
   normalizeName(value: string): string {
-    return value.toLowerCase().replace(/\s/g, '');
+    return value
+      .toLowerCase()
+      .replace(/\s/g, '');
   }
 
   getAuthorNews(
@@ -839,46 +1254,80 @@ get paginationItems(): (number | 'dots')[] {
     status: string,
   ): number {
     return this.getAuthorNews(user)
-      .filter(news => news.status === status)
+      .filter(
+        (news) => news.status === status,
+      )
       .length;
   }
 
-  getPublishedCount(user: User | UserDetail): number {
-    return this.getNewsByStatus(user, 'published');
+  getPublishedCount(
+    user: User | UserDetail,
+  ): number {
+    return this.getNewsByStatus(
+      user,
+      'published',
+    );
   }
 
-  getDraftCount(user: User | UserDetail): number {
-    return this.getNewsByStatus(user, 'draft');
+  getDraftCount(
+    user: User | UserDetail,
+  ): number {
+    return this.getNewsByStatus(
+      user,
+      'draft',
+    );
   }
 
-  getReturnedCount(user: User | UserDetail): number {
-    return this.getNewsByStatus(user, 'returned');
+  getReturnedCount(
+    user: User | UserDetail,
+  ): number {
+    return this.getNewsByStatus(
+      user,
+      'returned',
+    );
   }
 
-  getApplyCount(user: User | UserDetail): number {
-    return this.getNewsByStatus(user, 'submitted');
+  getApplyCount(
+    user: User | UserDetail,
+  ): number {
+    return this.getNewsByStatus(
+      user,
+      'submitted',
+    );
   }
 
-  getRemovedCount(user: User | UserDetail): number {
-    return this.getNewsByStatus(user, 'removed');
+  getRemovedCount(
+    user: User | UserDetail,
+  ): number {
+    return this.getNewsByStatus(
+      user,
+      'removed',
+    );
   }
 
-  getTotalViews(_user: User | UserDetail): number {
+  getTotalViews(
+    _user: User | UserDetail,
+  ): number {
     return 0;
   }
 
-  getLikeCount(_user: User | UserDetail): number {
+  getLikeCount(
+    _user: User | UserDetail,
+  ): number {
     return 0;
   }
 
-  // ==========================================================
+  // ========================================================
   // DETAIL HELPER
-  // ==========================================================
+  // ========================================================
 
   private getDetail(
     user: User | UserDetail,
   ): UserDetail | null {
-    if ('comments' in user && 'authored_news' in user) {
+    if (
+      'comments' in user &&
+      'authored_news' in user
+    ) {
       return user;
     }
 
@@ -891,16 +1340,19 @@ get paginationItems(): (number | 'dots')[] {
     return null;
   }
 
-  // ==========================================================
+  // ========================================================
   // FORMATTERS
-  // ==========================================================
+  // ========================================================
 
   formatNumber(value: number): string {
     return value.toLocaleString('vi-VN');
   }
 
   getRoleClass(role: string): string {
-    return this.roleStyles[role] ?? this.roleStyles['user'];
+    return (
+      this.roleStyles[role] ??
+      this.roleStyles['user']
+    );
   }
 
   getStatusClass(status: string): string {
@@ -908,7 +1360,7 @@ get paginationItems(): (number | 'dots')[] {
   }
 
   getRoleColor(role: string): string {
-    return this.roleColors[role] ?? '#6b6560';
+    return this.roleColors[role] ?? '#6b6565';
   }
 
   formatStatus(status: string): string {
@@ -925,13 +1377,145 @@ get paginationItems(): (number | 'dots')[] {
     return this.statusColors[status] ?? '#6b6560';
   }
 
-  // ==========================================================
+  // ========================================================
   // FORBIDDEN ERROR
-  // ==========================================================
+  // ========================================================
 
   closeForbiddenError(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
     this.store.dispatch(
       UserActions.clearUserMessages(),
     );
+  }
+
+  // ========================================================
+  // HANDLE MUTATION FAILURE
+  // ========================================================
+
+  /**
+   * API cập nhật hoặc xóa thất bại:
+   * - Đóng modal ngay.
+   * - Không reload document.
+   * - Không xóa error trong Store.
+   * - pageError() lấy lỗi từ Store để HTML hiển thị.
+   */
+  private handleMutationFailure(
+    action: {
+      type: string;
+    },
+  ): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    this.refreshingAfterMutation.set(false);
+
+    if (
+      action.type ===
+      UserActions.updateUserFailure.type
+    ) {
+      this.editItem = null;
+    }
+
+    if (
+      action.type ===
+      UserActions.deleteUserFailure.type
+    ) {
+      this.deleteItem = null;
+
+      this.deletingLastItemOnPage = false;
+    }
+  }
+
+  // ========================================================
+  // CONSTRUCTOR
+  // ========================================================
+
+  constructor() {
+
+    if (this.isBrowser) {
+      afterNextRender(() => {
+        this.restoreSuccessMessageAfterRender();
+      });
+
+      this.destroyRef.onDestroy(() => {
+        this.clearSuccessMessageTimeout();
+      });
+    }
+
+    // ======================================================
+    // UPDATE SUCCESS
+    // ======================================================
+
+    this.actions$
+      .pipe(
+        ofType(UserActions.updateUserSuccess),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        if (!this.isBrowser) {
+          return;
+        }
+
+        this.startMutationRefresh(
+          'Cập nhật người dùng thành công.',
+        );
+      });
+
+    // ======================================================
+    // DELETE SUCCESS
+    // ======================================================
+
+    this.actions$
+      .pipe(
+        ofType(UserActions.deleteUserSuccess),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        if (!this.isBrowser) {
+          return;
+        }
+
+        this.startMutationRefresh(
+          'Xóa người dùng thành công.',
+        );
+      });
+
+    // ======================================================
+    // UPDATE / DELETE FAILURE
+    // ======================================================
+
+    this.actions$
+      .pipe(
+        ofType(
+          UserActions.updateUserFailure,
+          UserActions.deleteUserFailure,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        this.handleMutationFailure(action);
+      });
+  }
+
+  // ========================================================
+  // LIFECYCLE
+  // ========================================================
+
+  ngOnInit(): void {
+    this.initializeQueryFromUrl();
+
+    if (this.isBrowser) {
+      this.initializeActionTracking();
+
+      this.initializeBrowser();
+
+      return;
+    }
+
+    this.initializeServer();
   }
 }

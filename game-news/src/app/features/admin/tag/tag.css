@@ -84,6 +84,26 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+/* =========================================================
+   EMPTY
+   ========================================================= */
+
+.empty-state {
+  padding: 48px 16px;
+  color: #3a3530;
+  text-align: center;
+  font-size: 14px;
+}
+
+.empty-icon {
+  margin-bottom: 12px;
+  font-size: 28px;
+  opacity: .5;
+}
+
+.empty-state p {
+  margin: 0;
+}
 
 
 /* =========================================================

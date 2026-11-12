@@ -402,5 +402,12 @@ on(NewsActions.setSuccessMessage, (state, { message }) => ({
       successMessage: null,
     }),
   ),
+  on(
+  NewsActions.dismissForbiddenError,
+  (state) => ({
+    ...state,
+    forbiddenErrorDismissed: true,
+  }),
+),
 );
 

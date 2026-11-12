@@ -7,10 +7,14 @@ import {
   inject,
   signal,
   PLATFORM_ID,
+  TransferState,
+  makeStateKey,
+  PendingTasks,
 } from '@angular/core';
 
 import {
   isPlatformBrowser,
+  isPlatformServer,
   CommonModule,
 } from '@angular/common';
 
@@ -68,6 +72,54 @@ import {
 } from '../../../shared/utils/api-error.util';
 
 // =====================================================
+// TRANSFER STATE TYPES
+// =====================================================
+
+type NewsSuccessAction =
+  ReturnType<typeof NewsActions.loadNewsSuccess>;
+
+type NewsFailureAction =
+  ReturnType<typeof NewsActions.loadNewsFailure>;
+
+type CategorySuccessAction =
+  ReturnType<typeof CategoryActions.loadCategoryOptionsSuccess>;
+
+type CategoryFailureAction =
+  ReturnType<typeof CategoryActions.loadCategoryOptionsFailure>;
+
+type NewsTransferResult =
+  | {
+      status: 'success';
+      response: NewsSuccessAction['response'];
+    }
+  | {
+      status: 'failure';
+      error: NewsFailureAction['error'];
+    }
+  | {
+      status: 'empty';
+    };
+
+type CategoryTransferResult =
+  | {
+      status: 'success';
+      options: CategorySuccessAction['options'];
+    }
+  | {
+      status: 'failure';
+      error: CategoryFailureAction['error'];
+    };
+
+interface NewsPageTransfer {
+  news: NewsTransferResult;
+  categories: CategoryTransferResult;
+}
+
+// Dùng chung key giữa SSR và Browser.
+const NEWS_PAGE_TRANSFER_KEY =
+  makeStateKey<NewsPageTransfer>('NEWS_PAGE_TRANSFER');
+
+// =====================================================
 // INTERFACES
 // =====================================================
 
@@ -114,6 +166,10 @@ export class News {
 
   private readonly destroyRef = inject(DestroyRef);
 
+  private readonly transferState = inject(TransferState);
+
+  private readonly pendingTasks = inject(PendingTasks);
+
   // =====================================================
   // PLATFORM
   // =====================================================
@@ -124,10 +180,86 @@ export class News {
     this.platformId,
   );
 
+  private readonly isServer = isPlatformServer(
+    this.platformId,
+  );
+
   readonly PER_PAGE = 3;
 
-  private readonly API_URL = 'http://localhost:3001';
+  private readonly API_URL = 'http://localhost:3002';
 
+  // =====================================================
+  // SSR / TRANSFER STATE
+  // =====================================================
+
+  /**
+   * Chỉ true khi các request ban đầu đã hoàn tất
+   * và dữ liệu cần thiết đã được khôi phục hoặc lưu.
+   */
+  readonly ssrReady = signal(false);
+
+  /**
+   * Theo dõi các request đã hoàn tất.
+   */
+  private readonly completedRequests = signal<Set<string>>(
+    new Set(),
+  );
+
+  /**
+   * Các request cần hoàn tất trước khi hiển thị trang.
+   */
+  private readonly requiredRequests = signal<string[]>([
+    'news',
+    'categories',
+  ]);
+
+  /**
+   * Kết quả News dùng để ghi TransferState.
+   */
+  private newsTransferResult: NewsTransferResult | null = null;
+
+  /**
+   * Kết quả Category dùng để ghi TransferState.
+   */
+  private categoryTransferResult: CategoryTransferResult | null = null;
+
+  /**
+   * Đảm bảo chỉ lưu TransferState một lần.
+   */
+  private transferSaved = false;
+
+  /**
+   * Đảm bảo chỉ chạy tải dữ liệu ban đầu một lần.
+   */
+  private initialLoadStarted = false;
+
+  /**
+   * Browser đã có dữ liệu SSR thì không fetch News lại.
+   */
+  private skipInitialFetch = false;
+
+  /**
+   * Angular SSR sẽ chờ PendingTask này hoàn tất.
+   */
+  private removePendingTask: (() => void) | null = null;
+
+  /**
+   * Tránh giải phóng PendingTask nhiều lần.
+   */
+  private pendingTaskCompleted = false;
+
+ 
+  readonly hasLoadedPage = computed(() => {
+    const completed = this.completedRequests();
+
+    return this.requiredRequests().every(
+      request => completed.has(request),
+    );
+  });
+
+  readonly forbiddenErrorDismissed = this.store.selectSignal(
+  NewsSelectors.selectForbiddenErrorDismissed,
+);
   // =====================================================
   // AUTH
   // =====================================================
@@ -183,6 +315,10 @@ export class News {
     NewsSelectors.selectNewsQuery,
   );
 
+  /**
+   * Giữ nguyên trạng thái loading thực tế của NgRx.
+   * Không gán false và không thay đổi reducer.
+   */
   readonly loading = this.store.selectSignal(
     NewsSelectors.selectNewsLoading,
   );
@@ -202,8 +338,6 @@ export class News {
   readonly successMessage = this.store.selectSignal(
     NewsSelectors.selectNewsSuccessMessage,
   );
-
-
 
   readonly countsByFilter = this.store.selectSignal(
     NewsSelectors.selectNewsCountsByFilter,
@@ -275,7 +409,6 @@ export class News {
           payload.err ??
           action;
 
-        // Sử dụng utility chung
         const status = getApiErrorStatus(error);
 
         const statusName = getApiErrorStatusName(
@@ -330,21 +463,35 @@ export class News {
   }
 
   // =====================================================
-  // GLOBAL PAGE STATE
-  // =====================================================
-
-  private readonly hasLoadedNews = signal(false);
-
-  // =====================================================
   // PAGE LOADING
   // =====================================================
 
+  /**
+   * Chỉ kiểm tra dữ liệu tải ban đầu.
+  
+   */
   readonly pageLoading = computed(() => {
     return (
-      !this.authInitialized() ||
-      !this.hasLoadedNews() ||
-      this.categoriesLoading()
+      !this.ssrReady() ||
+      !this.hasLoadedPage()
     );
+  });
+
+  /**
+   * Điều khiển spinner toàn trang.
+   * SSR sẽ chờ PendingTask hoàn tất trước khi render.
+   */
+  readonly showPageLoading = computed(() => {
+    return this.pageLoading();
+  });
+
+  /**
+   * Không hiển thị spinner trong bảng khi tải dữ liệu mới.
+   *
+   * loading() vẫn hoạt động bình thường trong NgRx.
+   */
+  readonly showTableLoading = computed(() => {
+    return false;
   });
 
   // =====================================================
@@ -363,11 +510,12 @@ export class News {
   // FORBIDDEN ERROR
   // =====================================================
 
-  readonly forbiddenError = computed(() => {
-    return isApiForbiddenError(
-      this.currentPageError(),
-    );
-  });
+readonly forbiddenError = computed(() => {
+  return (
+    !this.forbiddenErrorDismissed() &&
+    isApiForbiddenError(this.currentPageError())
+  );
+});
 
   // =====================================================
   // NORMAL API ERROR
@@ -376,17 +524,14 @@ export class News {
   readonly pageError = computed<ApiPageError | null>(() => {
     const error = this.currentPageError();
 
-    // Không có lỗi
     if (!error) {
       return null;
     }
 
-    // 403 sử dụng modal riêng
     if (isApiForbiddenError(error)) {
       return null;
     }
 
-    // Chuẩn hóa lỗi bằng utility chung
     return toApiPageError(error);
   });
 
@@ -488,31 +633,31 @@ export class News {
 
   readonly roleFilter = signal<NewsFilter>('published');
 
- readonly pagedNews = computed<NewsData[]>(() => {
-  const items = this.news();
+  readonly pagedNews = computed<NewsData[]>(() => {
+    const items = this.news();
 
-  console.group(
-    '%c[PAGED NEWS] COMPUTED',
-    'color: #2196f3; font-weight: bold;',
-  );
+    console.group(
+      '%c[PAGED NEWS] COMPUTED',
+      'color: #2196f3; font-weight: bold;',
+    );
 
-  console.log('Tổng số bài:', items.length);
-  console.log('Danh sách bài viết:', items);
+    console.log('Tổng số bài:', items.length);
+    console.log('Danh sách bài viết:', items);
 
-  console.table(
-    items.map((item) => ({
-      news_id: item.news_id,
-      title: item.title,
-      status: item.status,
-      editor_note: item.editor_note,
-      requirement_note: item.requirement_note,
-    })),
-  );
+    console.table(
+      items.map((item) => ({
+        news_id: item.news_id,
+        title: item.title,
+        status: item.status,
+        editor_note: item.editor_note,
+        requirement_note: item.requirement_note,
+      })),
+    );
 
-  console.groupEnd();
+    console.groupEnd();
 
-  return items;
-});
+    return items;
+  });
 
   readonly recordStart = computed(() => {
     if (this.total() === 0) {
@@ -531,10 +676,7 @@ export class News {
     ),
   );
 
-readonly paginationItems = computed<
-  (number | 'dots')[]
->(() => {
-  // Phải sử dụng tổng số trang, không phải tổng số bản ghi
+readonly paginationItems = computed<(number | 'dots')[]>(() => {
   const total = this.totalPages();
   const current = this.currentPage();
 
@@ -556,7 +698,6 @@ readonly paginationItems = computed<
       3,
       4,
       'dots',
-      total - 1,
       total,
     ];
   }
@@ -564,7 +705,6 @@ readonly paginationItems = computed<
   if (current >= total - 2) {
     return [
       1,
-      2,
       'dots',
       total - 3,
       total - 2,
@@ -575,12 +715,11 @@ readonly paginationItems = computed<
 
   return [
     1,
-    2,
     'dots',
     current - 1,
     current,
+    current + 1,
     'dots',
-    total - 1,
     total,
   ];
 });
@@ -616,67 +755,421 @@ readonly paginationItems = computed<
   // =====================================================
 
   constructor() {
+    // 1. Đăng ký tracking action.
     this.initializeActionTracking();
 
-    if (!this.isBrowser) {
-      return;
+    // 2. Đăng ký listener trước khi dispatch.
+    this.initializeTransferListeners();
+
+    // 3. Browser khôi phục TransferState nếu có.
+    const hasTransferData = this.restoreTransferState();
+
+    // 4. Khởi tạo theo platform.
+    if (this.isServer) {
+      this.initializeServer();
+    } else if (this.isBrowser) {
+      this.initializeBrowser(hasTransferData);
     }
 
-    // Theo dõi News tải thành công hoặc thất bại lần đầu
-    this.actions$
-      .pipe(
-        ofType(
-          NewsActions.loadNewsSuccess,
-          NewsActions.loadNewsFailure,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        this.hasLoadedNews.set(true);
-      });
-
-    // Chỉ tải Category tại component cha
-    this.store.dispatch(
-      CategoryActions.loadCategoryOptions(),
-    );
-
-    // this.actions$
-    //   .pipe(
-    //     ofType(
-    //       NewsActions.newsWorkflowSuccess,
-    //       NewsActions.deleteNewsSuccess,
-    //       NewsActions.createNewsSuccess,
-    //       NewsActions.updateNewsSuccess,
-    //     ),
-    //     takeUntilDestroyed(this.destroyRef),
-    //   )
-    //   .subscribe((action) => {
-    //     console.log(
-    //       '[NEWS] Thao tác thành công:',
-    //       action.type,
-    //     );
-
-    //     this.fetchNews();
-    //   });
-
+    // 5. Chờ Auth hoàn tất trước khi tải News.
     effect(() => {
       const initialized = this.authInitialized();
-      const user = this.authUser();
 
-      // Chờ AuthInitializer hoàn tất
       if (!initialized) {
         return;
       }
 
-      // Đã khởi tạo nhưng không có user
-      if (!user || !user.role) {
-        this.hasLoadedNews.set(true);
+      const user = this.authUser();
+
+   
+      if (this.skipInitialFetch) {
+        this.skipInitialFetch = false;
+        this.initialLoadStarted = true;
+
+        console.log(
+          '[NEWS] Bỏ qua fetch ban đầu vì đã có TransferState.',
+        );
+
         return;
       }
 
-      // Có user thì tải News
+    
+      if (this.initialLoadStarted) {
+        return;
+      }
+
+      this.initialLoadStarted = true;
+
+      if (!user || !user.role) {
+        console.log(
+          '[NEWS] Auth đã hoàn tất nhưng không có user.',
+        );
+
+        this.newsTransferResult = {
+          status: 'empty',
+        };
+
+        this.markRequestCompleted('news');
+
+        return;
+      }
+
+   
       this.fetchNews();
     });
+  }
+
+  // =====================================================
+  // SERVER INITIALIZATION
+  // =====================================================
+
+  private initializeServer(): void {
+    this.resetCompletedRequests();
+
+
+    this.pendingTaskCompleted = false;
+
+    this.removePendingTask = this.pendingTasks.add();
+
+    console.log(
+      '[NEWS SSR] Bắt đầu chờ các request.',
+    );
+
+    
+    this.store.dispatch(
+      CategoryActions.loadCategoryOptions(),
+    );
+
+   
+  }
+
+  // =====================================================
+  // BROWSER INITIALIZATION
+  // =====================================================
+
+  private initializeBrowser(
+    hasTransferData: boolean,
+  ): void {
+    if (hasTransferData) {
+      // Đã khôi phục dữ liệu SSR.
+      // Không gọi lại API ban đầu.
+      this.skipInitialFetch = true;
+      this.initialLoadStarted = false;
+
+      console.log(
+        '[NEWS] Browser sử dụng dữ liệu TransferState.',
+      );
+
+      return;
+    }
+
+   
+    this.resetCompletedRequests();
+
+    this.store.dispatch(
+      CategoryActions.loadCategoryOptions(),
+    );
+
+    console.log(
+      '[NEWS] Không có TransferState, Browser tự tải dữ liệu.',
+    );
+  }
+
+  // =====================================================
+  // RESET REQUEST STATE
+  // =====================================================
+
+  private resetCompletedRequests(): void {
+    this.completedRequests.set(new Set());
+
+    this.requiredRequests.set([
+      'news',
+      'categories',
+    ]);
+
+    this.newsTransferResult = null;
+
+    this.categoryTransferResult = null;
+
+    this.transferSaved = false;
+
+    this.ssrReady.set(false);
+  }
+
+  // =====================================================
+  // MARK REQUEST COMPLETED
+  // =====================================================
+
+  private markRequestCompleted(name: string): void {
+    this.completedRequests.update((current) => {
+      if (current.has(name)) {
+        return current;
+      }
+
+      const next = new Set(current);
+
+      next.add(name);
+
+      return next;
+    });
+
+    console.log(
+      '[NEWS SSR] Request completed:',
+      name,
+      {
+        completed: [...this.completedRequests()],
+        required: this.requiredRequests(),
+      },
+    );
+
+    if (this.hasLoadedPage()) {
+      this.onAllRequestsCompleted();
+    }
+  }
+
+  // =====================================================
+  // TRANSFER STATE LISTENERS
+  // =====================================================
+
+  private initializeTransferListeners(): void {
+    // ---------------------------------------------------
+    // NEWS SUCCESS
+    // ---------------------------------------------------
+
+    this.actions$
+      .pipe(
+        ofType(NewsActions.loadNewsSuccess),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        this.newsTransferResult = {
+          status: 'success',
+          response: action.response,
+        };
+
+        this.markRequestCompleted('news');
+      });
+
+    // ---------------------------------------------------
+    // NEWS FAILURE
+    // ---------------------------------------------------
+
+    this.actions$
+      .pipe(
+        ofType(NewsActions.loadNewsFailure),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        this.newsTransferResult = {
+          status: 'failure',
+          error: action.error,
+        };
+
+        this.markRequestCompleted('news');
+      });
+
+    // ---------------------------------------------------
+    // CATEGORY SUCCESS
+    // ---------------------------------------------------
+
+    this.actions$
+      .pipe(
+        ofType(CategoryActions.loadCategoryOptionsSuccess),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        this.categoryTransferResult = {
+          status: 'success',
+          options: action.options,
+        };
+
+        this.markRequestCompleted('categories');
+      });
+
+    // ---------------------------------------------------
+    // CATEGORY FAILURE
+    // ---------------------------------------------------
+
+    this.actions$
+      .pipe(
+        ofType(CategoryActions.loadCategoryOptionsFailure),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((action) => {
+        this.categoryTransferResult = {
+          status: 'failure',
+          error: action.error,
+        };
+
+        this.markRequestCompleted('categories');
+      });
+  }
+
+  // =====================================================
+  // ALL REQUESTS COMPLETED
+  // =====================================================
+
+  private onAllRequestsCompleted(): void {
+    if (!this.hasLoadedPage()) {
+      return;
+    }
+
+    // Cần có đủ kết quả của cả hai request.
+    if (
+      !this.newsTransferResult ||
+      !this.categoryTransferResult
+    ) {
+      return;
+    }
+
+    // ---------------------------------------------------
+    // SAVE TRANSFER STATE ON SERVER
+    // ---------------------------------------------------
+
+    if (this.isServer && !this.transferSaved) {
+      const transferData: NewsPageTransfer = {
+        news: this.newsTransferResult,
+        categories: this.categoryTransferResult,
+      };
+
+      this.transferState.set(
+        NEWS_PAGE_TRANSFER_KEY,
+        transferData,
+      );
+
+      this.transferSaved = true;
+
+      console.log(
+        '[NEWS TRANSFER STATE] Đã lưu dữ liệu SSR:',
+        transferData,
+      );
+    }
+
+    // ---------------------------------------------------
+    // MARK PAGE READY
+    // ---------------------------------------------------
+
+    this.ssrReady.set(true);
+
+    console.log(
+      '[NEWS SSR] Tất cả request đã hoàn tất.',
+      {
+        completed: [...this.completedRequests()],
+        required: this.requiredRequests(),
+        ssrReady: this.ssrReady(),
+      },
+    );
+
+    // ---------------------------------------------------
+    // RELEASE SSR PENDING TASK
+    // ---------------------------------------------------
+
+    if (
+      this.isServer &&
+      !this.pendingTaskCompleted
+    ) {
+      this.pendingTaskCompleted = true;
+
+      this.removePendingTask?.();
+
+      this.removePendingTask = null;
+
+      console.log(
+        '[NEWS SSR] Đã giải phóng PendingTask.',
+      );
+    }
+  }
+
+  // =====================================================
+  // RESTORE TRANSFER STATE - BROWSER
+  // =====================================================
+
+  private restoreTransferState(): boolean {
+    if (!this.isBrowser) {
+      return false;
+    }
+
+    if (
+      !this.transferState.hasKey(
+        NEWS_PAGE_TRANSFER_KEY,
+      )
+    ) {
+      console.log(
+        '[NEWS TRANSFER STATE] Không tìm thấy dữ liệu SSR.',
+      );
+
+      return false;
+    }
+
+    const transfer = this.transferState.get(
+      NEWS_PAGE_TRANSFER_KEY,
+      null as unknown as NewsPageTransfer,
+    );
+
+    if (!transfer) {
+      return false;
+    }
+
+    // Đánh dấu trước khi dispatch để tránh fetch trùng.
+    this.skipInitialFetch = true;
+
+    // Xóa key sau khi đã lấy dữ liệu.
+    this.transferState.remove(
+      NEWS_PAGE_TRANSFER_KEY,
+    );
+
+    console.log(
+      '[NEWS TRANSFER STATE] Khôi phục dữ liệu SSR:',
+      transfer,
+    );
+
+    // ---------------------------------------------------
+    // RESTORE NEWS
+    // ---------------------------------------------------
+
+    if (transfer.news.status === 'success') {
+      this.store.dispatch(
+        NewsActions.loadNewsSuccess({
+          response: transfer.news.response,
+        }),
+      );
+    } else if (transfer.news.status === 'failure') {
+      this.store.dispatch(
+        NewsActions.loadNewsFailure({
+          error: transfer.news.error,
+        }),
+      );
+    } else {
+      this.newsTransferResult = {
+        status: 'empty',
+      };
+
+      this.markRequestCompleted('news');
+    }
+
+    // ---------------------------------------------------
+    // RESTORE CATEGORY
+    // ---------------------------------------------------
+
+    if (transfer.categories.status === 'success') {
+      this.store.dispatch(
+        CategoryActions.loadCategoryOptionsSuccess({
+          options: transfer.categories.options,
+        }),
+      );
+    } else {
+      this.store.dispatch(
+        CategoryActions.loadCategoryOptionsFailure({
+          error: transfer.categories.error,
+        }),
+      );
+    }
+
+    console.log(
+      '[NEWS TRANSFER STATE] Đã khôi phục dữ liệu vào NgRx.',
+    );
+
+    return true;
   }
 
   // =====================================================
@@ -710,10 +1203,6 @@ readonly paginationItems = computed<
   // =====================================================
 
   fetchNews(): void {
-    if (!this.isBrowser) {
-      return;
-    }
-
     console.log('========== FETCH NEWS ==========');
 
     console.log(
@@ -752,10 +1241,6 @@ readonly paginationItems = computed<
   }
 
   private fetchPage(page: number): void {
-    if (!this.isBrowser) {
-      return;
-    }
-
     console.log('========== FETCH PAGE ==========');
 
     console.log(
@@ -1042,9 +1527,11 @@ readonly paginationItems = computed<
 
     else if (row.status === 'returned') {
       actions.push('view');
- if (isAuthor && hasRequirement) {
-   actions.push('unrequire');
-  }
+
+      if (isAuthor && hasRequirement) {
+        actions.push('unrequire');
+      }
+
       if (role === 'author' && isAuthor) {
         actions.push(
           'edit',
@@ -1179,8 +1666,6 @@ readonly paginationItems = computed<
   // =====================================================
 
   deleteNews(row: NewsData): void {
- 
-
     this.store.dispatch(
       NewsActions.deleteNews({
         id: String(row.news_id),
@@ -1347,4 +1832,9 @@ readonly paginationItems = computed<
     );
   }
 
+  closeForbiddenError(): void {
+  this.store.dispatch(
+    NewsActions.dismissForbiddenError(),
+  );
+}
 }

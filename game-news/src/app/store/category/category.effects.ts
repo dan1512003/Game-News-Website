@@ -120,7 +120,7 @@ loadCategories$ = createEffect(() =>
     switchMap(({ query }) =>
       this.service.getAll(query).pipe(
         // Delay kết quả API 5 giây để test loading
-        delay(5000),
+        // delay(5000),
         map((result) =>
           loadCategoriesSuccess({ result }),
         ),
@@ -143,7 +143,7 @@ loadCategoryOptions$ = createEffect(() =>
     switchMap(() =>
       this.service.getOptions().pipe(
         // Delay kết quả API 5 giây để test loading
-        delay(5000),
+        // delay(5000),
         map((options) =>
           loadCategoryOptionsSuccess({ options }),
         ),

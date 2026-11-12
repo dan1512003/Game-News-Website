@@ -119,7 +119,29 @@ export class CommentsPublicEffects {
       ),
     ),
   );
-
+// ===== Sort comments =====
+sortComments$ = createEffect(() =>
+  this.actions$.pipe(
+    ofType(CommentsActions.sortComments),
+    mergeMap(({ newsId, sortBy }) =>
+      this.service.findByNews(newsId, sortBy).pipe(
+        map(comments =>
+          CommentsActions.sortCommentsSuccess({
+            newsId,
+            comments,
+          }),
+        ),
+        catchError((error: unknown) =>
+          of(
+            CommentsActions.sortCommentsFailure({
+              error: toApiError(error),
+            }),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
   // ===== Create comment =====
   createComment$ = createEffect(() =>
     this.actions$.pipe(

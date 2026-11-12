@@ -9,7 +9,7 @@
   --surface: #111111;
   --border: #1a1a1a;
   --text: #f0ede8;
-  --muted: #6b6560;
+  --muted: #473a2f;
 
   --font-display: "Arial Black", sans-serif;
   --font-body: Arial, sans-serif;
@@ -329,8 +329,8 @@
   align-items: center;
   justify-content: center;
 
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
 
   border-radius: 50%;
 
@@ -339,20 +339,20 @@
 }
 
 .error-icon {
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.1);
+   border: 1px solid rgba(255, 92, 0, .35);
 
-  color: #ef4444;
+  background: rgba(255, 92, 0, .1);
+
+  color: var(--orange);
 }
 
 .state-code {
   margin-top: 14px;
-
-  color: #ef4444;
+color: var(--orange);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 36px;
   font-weight: 900;
-  letter-spacing: 0.1em;
+  letter-spacing: .08em;
 }
 
 /* =========================================================

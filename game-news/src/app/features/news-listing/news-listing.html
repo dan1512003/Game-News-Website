@@ -1,8 +1,6 @@
 
 @if (pageLoading()) {
 
- 
-
   <div
     class="full-page-state"
     role="status"
@@ -18,8 +16,6 @@
   </div>
 
 } @else if (pageError(); as error) {
-
- 
 
   <div
     class="full-page-state error-state"
@@ -119,15 +115,11 @@
 
     <div class="listing-layout">
 
-      <!-- =================================================
-           LISTING CONTENT
-           ================================================= -->
+      <!-- LISTING CONTENT -->
 
       <section class="listing-content">
 
-        <!-- ===============================================
-             REVIEW FILTER
-             =============================================== -->
+        <!-- REVIEW FILTER -->
 
         @if (isReviews) {
 
@@ -162,9 +154,7 @@
 
         }
 
-        <!-- ===============================================
-             SECTION HEADING
-             =============================================== -->
+        <!-- SECTION HEADING -->
 
         <div class="section-heading">
 
@@ -199,9 +189,7 @@
 
         </div>
 
-        <!-- ===============================================
-             NEWS LIST
-             =============================================== -->
+        <!-- NEWS LIST -->
 
         @if (filteredArticles.length > 0) {
 
@@ -214,10 +202,7 @@
 
               <a
                 class="news-card-link"
-                [routerLink]="[
-                  '/bai-viet',
-                  article.newsId
-                ]"
+                [attr.href]="getArticleUrl(article.newsId)"
               >
 
                 <article class="news-card">
@@ -379,9 +364,7 @@
 
           </div>
 
-          <!-- =============================================
-               PAGINATION
-               ============================================= -->
+          <!-- PAGINATION -->
 
           @if (totalPages > 1) {
 
@@ -450,10 +433,7 @@
 
         } @else {
 
-          <!-- =============================================
-               EMPTY STATE
-               Chỉ hiển thị sau khi pageLoading hoàn tất
-               ============================================= -->
+          <!-- EMPTY STATE -->
 
           <div class="page-state empty-state">
 
@@ -507,9 +487,7 @@
 
         }
 
-        <!-- ===============================================
-             NEWSLETTER
-             =============================================== -->
+        <!-- NEWSLETTER -->
 
         <section class="newsletter">
 
@@ -559,11 +537,7 @@
 
       </section>
 
-      <!-- =================================================
-           TRENDING SIDEBAR
-           Không có loading riêng.
-           Đã được pageLoading quản lý toàn trang.
-           ================================================= -->
+      <!-- TRENDING SIDEBAR -->
 
       <aside class="trending-sidebar">
 
@@ -590,10 +564,7 @@
 
                 <a
                   class="trending-item"
-                  [routerLink]="[
-                    '/bai-viet',
-                    item.id
-                  ]"
+                  [attr.href]="getArticleUrl(item.id)"
                 >
 
                   <div

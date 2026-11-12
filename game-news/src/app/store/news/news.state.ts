@@ -19,6 +19,7 @@ export interface NewsState {
   saving: boolean;
   deleting: boolean;
  error: ApiErrorResponse | null;
+  forbiddenErrorDismissed: boolean;
   successMessage: string | null;
    // Dashboard
   dashboardStats: NewsDashboardStats | null;
@@ -64,6 +65,7 @@ export const initialNewsState: NewsState = {
   saving: false,
   deleting: false,
   error: null,
+   forbiddenErrorDismissed: false,
   successMessage: null,
 
     dashboardStats: null,
