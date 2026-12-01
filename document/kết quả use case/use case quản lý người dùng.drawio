@@ -1,0 +1,84 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Trang-1" id="sKO9vmvSTASB5Zbk5I91">
+    <mxGraphModel dx="1036" dy="529" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-12" edge="1" parent="1" source="hyVf6Yr4yp0bKUmYusuO-1" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0.5;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=none;endFill=0;" target="hyVf6Yr4yp0bKUmYusuO-2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-1" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;labelPerimeter=1;" value="Biên tập viên" vertex="1">
+          <mxGeometry height="60" width="30" x="80" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-2" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Quản lý người dùng" vertex="1">
+          <mxGeometry height="70" width="140" x="290" y="170" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-3" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Xem danh sách người dùng" vertex="1">
+          <mxGeometry height="70" width="140" x="290" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-10" edge="1" parent="1" source="hyVf6Yr4yp0bKUmYusuO-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;dashed=1;" target="hyVf6Yr4yp0bKUmYusuO-3">
+          <mxGeometry relative="1" x="-0.7125" as="geometry">
+            <Array as="points">
+              <mxPoint x="230" y="370" />
+              <mxPoint x="360" y="370" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-16" connectable="0" parent="hyVf6Yr4yp0bKUmYusuO-10" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;" vertex="1">
+          <mxGeometry relative="1" x="0.4084" y="-3" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-4" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Xem chi tiết thông tin cá nhân người dùng" vertex="1">
+          <mxGeometry height="70" width="140" x="160" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-11" edge="1" parent="1" source="hyVf6Yr4yp0bKUmYusuO-5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;dashed=1;" target="hyVf6Yr4yp0bKUmYusuO-3">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="510" y="370" />
+              <mxPoint x="360" y="370" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-17" connectable="0" parent="hyVf6Yr4yp0bKUmYusuO-11" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;" vertex="1">
+          <mxGeometry relative="1" x="0.1845" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-5" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Cập nhật thông tin cá nhân người dùng" vertex="1">
+          <mxGeometry height="70" width="140" x="440" y="380" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-6" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Phân quyền&amp;nbsp; người dùng" vertex="1">
+          <mxGeometry height="70" width="140" x="344" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-7" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Thay trạng thái người dùng" vertex="1">
+          <mxGeometry height="70" width="140" x="580" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-8" edge="1" parent="1" source="hyVf6Yr4yp0bKUmYusuO-3" style="rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;startArrow=none;startFill=0;dashed=1;" target="hyVf6Yr4yp0bKUmYusuO-2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-15" connectable="0" parent="hyVf6Yr4yp0bKUmYusuO-8" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.2488" y="2" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-13" edge="1" parent="1" source="hyVf6Yr4yp0bKUmYusuO-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.585;entryY=0.99;entryDx=0;entryDy=0;entryPerimeter=0;defaultLabelBackgroundColor=page;labelPadding=0 4;dashed=1;" target="hyVf6Yr4yp0bKUmYusuO-5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-18" connectable="0" parent="hyVf6Yr4yp0bKUmYusuO-13" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;" vertex="1">
+          <mxGeometry relative="1" x="0.0065" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-14" edge="1" parent="1" source="hyVf6Yr4yp0bKUmYusuO-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.585;entryY=0.973;entryDx=0;entryDy=0;entryPerimeter=0;defaultLabelBackgroundColor=page;labelPadding=0 4;endArrow=classic;endFill=1;dashed=1;" target="hyVf6Yr4yp0bKUmYusuO-5">
+          <mxGeometry relative="1" x="0.0001" as="geometry" />
+        </mxCell>
+        <mxCell id="hyVf6Yr4yp0bKUmYusuO-19" connectable="0" parent="hyVf6Yr4yp0bKUmYusuO-14" style="edgeLabel;html=1;align=center;verticalAlign=middle;resizable=0;points=[];inheritText=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="&amp;lt;&amp;lt;extend&amp;gt;&amp;gt;" vertex="1">
+          <mxGeometry relative="1" x="-0.0344" y="-2" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
