@@ -34,17 +34,15 @@ export class CategoriesController {
   @Roles('admin', 'super_admin','author','editor')
    getDashboardStats()
     { return this.categoriesService.getDashboardStats(); }
-    
+     // Lấy danh sách danh mục chỉ gồm ID và tên
+  @Get('options')
+  findAllOptions() {
+    return this.categoriesService.findAllOptions();
+  }
   // Lấy danh sách danh mục có phân trang, tìm kiếm
   @Get()
   findAll(@Query() query: QueryCategoryDto) {
     return this.categoriesService.findAll(query);
-  }
-
-  // Lấy danh sách danh mục chỉ gồm ID và tên
-  @Get('options')
-  findAllOptions() {
-    return this.categoriesService.findAllOptions();
   }
 
   // Lấy chi tiết một danh mục
@@ -76,6 +74,6 @@ export class CategoriesController {
   remove(@Param('id') id: string) {
     return this.categoriesService.remove(id);
   }
-
+ 
 }
 

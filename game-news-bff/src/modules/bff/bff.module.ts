@@ -16,10 +16,7 @@ import { BffSessionGuard } from './guards/bff-session.guard.js';
 import { BffOriginGuard } from './guards/bff-origin.guard.js';
 
 // Controllers
-import { BffAuthController } from './controllers/bff-auth.controller.js';
-import { BffAccountController } from './controllers/bff-account.controller.js';
-import { BffApiController } from './controllers/bff-api.controller.js';
-
+import { BffController } from './controllers/bff.controller.js';
 @Module({
   imports: [
     // ConfigService
@@ -33,9 +30,7 @@ import { BffApiController } from './controllers/bff-api.controller.js';
   ],
 
   controllers: [
-    BffAuthController,
-    BffAccountController,
-    BffApiController,
+  BffController
   ],
 
   providers: [

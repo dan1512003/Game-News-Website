@@ -39,96 +39,7 @@ export class BffSessionService {
     this.encryptionKey = Buffer.from(key, 'hex');
   }
 
-  // =====================================================
-  // HASH SESSION ID
-  // =====================================================
-
-  hashSessionId(sessionId: string): string {
-    return crypto
-      .createHash('sha256')
-      .update(sessionId)
-      .digest('hex');
-  }
-
-  // =====================================================
-  // ENCRYPT TOKEN
-  // AES-256-GCM
-  // =====================================================
-
-  encrypt(value: string): string {
-    const iv = crypto.randomBytes(12);
-
-    const cipher = crypto.createCipheriv(
-      'aes-256-gcm',
-      this.encryptionKey,
-      iv,
-    );
-
-    const encrypted = Buffer.concat([
-      cipher.update(value, 'utf8'),
-      cipher.final(),
-    ]);
-
-    const authTag = cipher.getAuthTag();
-
-    return [
-      iv.toString('hex'),
-      authTag.toString('hex'),
-      encrypted.toString('hex'),
-    ].join(':');
-  }
-
-  // =====================================================
-  // DECRYPT TOKEN
-  // =====================================================
-
-  decrypt(value: string): string {
-    const parts = value.split(':');
-
-    if (parts.length !== 3) {
-      throw new UnauthorizedException(
-        'Session token không hợp lệ',
-      );
-    }
-
-    const [ivHex, authTagHex, encryptedHex] = parts;
-
-    if (
-      !/^[0-9a-fA-F]{24}$/.test(ivHex) ||
-      !/^[0-9a-fA-F]{32}$/.test(authTagHex) ||
-      !/^(?:[0-9a-fA-F]{2})+$/.test(encryptedHex)
-    ) {
-      throw new UnauthorizedException(
-        'Session token không hợp lệ',
-      );
-    }
-
-    try {
-      const decipher = crypto.createDecipheriv(
-        'aes-256-gcm',
-        this.encryptionKey,
-        Buffer.from(ivHex, 'hex'),
-      );
-
-      decipher.setAuthTag(
-        Buffer.from(authTagHex, 'hex'),
-      );
-
-      const decrypted = Buffer.concat([
-        decipher.update(
-          Buffer.from(encryptedHex, 'hex'),
-        ),
-        decipher.final(),
-      ]);
-
-      return decrypted.toString('utf8');
-    } catch {
-      throw new UnauthorizedException(
-        'Không thể giải mã session token',
-      );
-    }
-  }
-
+  
   // =====================================================
   // CREATE SESSION
   // =====================================================
@@ -294,4 +205,94 @@ export class BffSessionService {
 
     await this.sessionRepo.save(session);
   }
+  // =====================================================
+  // HASH SESSION ID
+  // =====================================================
+
+  hashSessionId(sessionId: string): string {
+    return crypto
+      .createHash('sha256')
+      .update(sessionId)
+      .digest('hex');
+  }
+
+  // =====================================================
+  // ENCRYPT TOKEN
+  // AES-256-GCM
+  // =====================================================
+
+  encrypt(value: string): string {
+    const iv = crypto.randomBytes(12);
+
+    const cipher = crypto.createCipheriv(
+      'aes-256-gcm',
+      this.encryptionKey,
+      iv,
+    );
+
+    const encrypted = Buffer.concat([
+      cipher.update(value, 'utf8'),
+      cipher.final(),
+    ]);
+
+    const authTag = cipher.getAuthTag();
+
+    return [
+      iv.toString('hex'),
+      authTag.toString('hex'),
+      encrypted.toString('hex'),
+    ].join(':');
+  }
+
+  // =====================================================
+  // DECRYPT TOKEN
+  // =====================================================
+
+  decrypt(value: string): string {
+    const parts = value.split(':');
+
+    if (parts.length !== 3) {
+      throw new UnauthorizedException(
+        'Session token không hợp lệ',
+      );
+    }
+
+    const [ivHex, authTagHex, encryptedHex] = parts;
+
+    if (
+      !/^[0-9a-fA-F]{24}$/.test(ivHex) ||
+      !/^[0-9a-fA-F]{32}$/.test(authTagHex) ||
+      !/^(?:[0-9a-fA-F]{2})+$/.test(encryptedHex)
+    ) {
+      throw new UnauthorizedException(
+        'Session token không hợp lệ',
+      );
+    }
+
+    try {
+      const decipher = crypto.createDecipheriv(
+        'aes-256-gcm',
+        this.encryptionKey,
+        Buffer.from(ivHex, 'hex'),
+      );
+
+      decipher.setAuthTag(
+        Buffer.from(authTagHex, 'hex'),
+      );
+
+      const decrypted = Buffer.concat([
+        decipher.update(
+          Buffer.from(encryptedHex, 'hex'),
+        ),
+        decipher.final(),
+      ]);
+
+      return decrypted.toString('utf8');
+    } catch {
+      throw new UnauthorizedException(
+        'Không thể giải mã session token',
+      );
+    }
+  }
+
 }

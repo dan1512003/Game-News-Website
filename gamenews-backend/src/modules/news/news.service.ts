@@ -44,327 +44,7 @@ export class NewsService {
     private readonly notificationService: NotificationService,
   ) {}
 
-  // =====================================================
-  // HELPERS
-  // =====================================================
-
-  /**
-   * Trả về lỗi validation theo cấu trúc thống nhất.
-   *
-   * field sử dụng tên thuộc tính trong Entity/DTO.
-   */
-  private throwValidationError(
-    field: string,
-    message: string,
-  ): never {
-    throw new BadRequestException({
-      message: 'Validation failed',
-      errors: [
-        {
-          field,
-          messages: [message],
-        },
-      ],
-    });
-  }
-
-  private async findOneOrFail(
-    id: string,
-  ): Promise<NewsEntity> {
-    const news = await this.newsRepo.findOne({
-      where: { newsId: id },
-      relations: {
-        category: true,
-        author: true,
-        reviewer: true,
-        newsTags: { tag: true },
-        contentBlocks: true,
-      },
-    });
-
-    if (!news) {
-      throw new NotFoundException(
-        'Không tìm thấy bài viết',
-      );
-    }
-
-    return news;
-  }
-
-  private isStaff(user: UserEntity): boolean {
-    return (
-      user.role === 'admin' ||
-      user.role === 'editor' ||
-      user.role === 'super_admin'
-    );
-  }
-
-  private assertStaff(user: UserEntity): void {
-    if (!this.isStaff(user)) {
-      throw new ForbiddenException(
-        'Chỉ admin/editor được thực hiện thao tác này',
-      );
-    }
-  }
-
-  private assertAssignedReviewer(
-    news: NewsEntity,
-    user: UserEntity,
-  ): void {
-    this.assertStaff(user);
-
-    if (news.reviewerId !== user.userId) {
-      throw new ForbiddenException(
-        'Bạn không được phân công xử lý bài này',
-      );
-    }
-  }
-
-  /**
-   * Quyền chỉnh sửa:
-   * - Author: chỉ sửa bài của mình ở draft hoặc returned.
-   * - Staff: sửa draft/returned.
-   * - Staff ở processing: phải là reviewer được phân công.
-   */
-  private assertCanEdit(
-    news: NewsEntity,
-    user: UserEntity,
-  ): void {
-    if (user.role === 'author') {
-      if (news.authorId !== user.userId) {
-        throw new ForbiddenException(
-          'Không có quyền thao tác bài viết này',
-        );
-      }
-
-      if (!['draft', 'returned'].includes(news.status)) {
-        throw new ForbiddenException(
-          'Tác giả chỉ được sửa bài nháp hoặc bài bị trả về',
-        );
-      }
-
-      return;
-    }
-
-    if (this.isStaff(user)) {
-      if (news.status === 'processing') {
-        this.assertAssignedReviewer(news, user);
-        return;
-      }
-
-      if (!['draft', 'returned'].includes(news.status)) {
-        this.throwValidationError(
-          'status',
-          'Không thể chỉnh sửa bài viết ở trạng thái này',
-        );
-      }
-
-      return;
-    }
-
-    throw new ForbiddenException(
-      'Không có quyền chỉnh sửa bài viết này',
-    );
-  }
-
-  /**
-   * Quyền xóa:
-   * - Tác giả hoặc reviewer được phân công.
-   * - Chỉ xóa khi bài ở draft hoặc processing.
-   */
-  private assertCanDelete(
-    news: NewsEntity,
-    user: UserEntity,
-  ): void {
-    const isAuthor = news.authorId === user.userId;
-    const isReviewer = news.reviewerId === user.userId;
-
-    if (!isAuthor && !isReviewer) {
-      throw new ForbiddenException(
-        'Chỉ tác giả hoặc người review mới được phép xóa bài viết này',
-      );
-    }
-
-    if (!['draft', 'processing'].includes(news.status)) {
-      this.throwValidationError(
-        'status',
-        'Không thể xóa bài ở trạng thái này',
-      );
-    }
-  }
-
-  /**
-   * Đổi trạng thái bài viết.
-   *
-   * - Nếu trạng thái không đổi: giữ nguyên các ghi chú.
-   * - Nếu trạng thái thay đổi: xóa editorNote và requirementNote cũ.
-   * - Trường hợp returnToAuthor sẽ gán editorNote mới sau khi gọi hàm này.
-   */
-private changeStatus(
-  news: NewsEntity,
-  nextStatus: NewsEntity['status'],
-): void {
-  if (news.status === nextStatus) {
-    return;
-  }
-
-  if (
-    nextStatus === 'published' ||
-    nextStatus === 'scheduled'
-  ) {
-    news.requirementNote = null;
-    news.editorNote = null;
-  }
-
-  news.status = nextStatus;
-}
-  /**
-   * Chuẩn hóa nội dung content block.
-   */
-  private sanitizeBlockContent(
-    type: string,
-    content: string,
-    field: string,
-  ): string {
-    if (typeof content !== 'string') {
-      this.throwValidationError(
-        field,
-        'Nội dung block phải là chuỗi',
-      );
-    }
-
-    // Image/video chỉ lưu URL hoặc đường dẫn.
-    if (type === 'image' || type === 'video') {
-      const value = content.trim();
-
-      if (!value) {
-        this.throwValidationError(
-          field,
-          'URL hình ảnh hoặc video không được để trống',
-        );
-      }
-
-      return value;
-    }
-
-    const allowedTagsByType: Record<string, string[]> = {
-      paragraph: ['strong', 'em', 'u', 'a'],
-      heading1: ['em'],
-      heading2: ['em'],
-      quote: [],
-    };
-
-    const allowedTags = allowedTagsByType[type];
-
-    if (!allowedTags) {
-      this.throwValidationError(
-        field.replace(/\.content$/, '.type'),
-        `Loại content block không hợp lệ: ${type}`,
-      );
-    }
-
-    const cleanContent = sanitizeHtml(content, {
-      allowedTags,
-      allowedAttributes: {
-        a: ['href', 'target', 'rel'],
-      },
-      allowedSchemes: [
-        'http',
-        'https',
-        'mailto',
-      ],
-      allowProtocolRelative: false,
-    });
-
-    if (!cleanContent.trim()) {
-      this.throwValidationError(
-        field,
-        'Nội dung block không hợp lệ',
-      );
-    }
-
-    return cleanContent;
-  }
-
-  private toResponse(news: NewsEntity) {
-    return {
-      news_id: news.newsId,
-      title: news.title,
-      slug: news.slug,
-      summary: news.summary,
-
-      category_id: news.categoryId,
-      category: news.category
-        ? {
-            category_id: news.category.categoryId,
-            name: news.category.name,
-          }
-        : null,
-
-      author_id: news.authorId,
-      author: this.toUserResponse(news.author),
-
-      reviewer_id: news.reviewerId,
-      reviewer: this.toUserResponse(news.reviewer),
-
-      thumbnail: news.thumbnail,
-      status: news.status,
-      views: news.views,
-      published_at: news.publishedAt,
-      scheduled_at: news.scheduledAt,
-
-  editor_note: news.editorNote,
-
-requirement_note: news.requirementNote,
-      review_score: news.reviewScore,
-
-      news_tags: (news.newsTags ?? []).map((newsTag) => ({
-        news_id: newsTag.newsId,
-        tag_id: newsTag.tagId,
-        tag: newsTag.tag
-          ? {
-              tag_id: newsTag.tag.tagId,
-              name: newsTag.tag.name,
-            }
-          : null,
-      })),
-
-      content_blocks: (news.contentBlocks ?? []).map((block) => ({
-        block_id: block.blockId,
-        news_id: block.newsId,
-        type: block.type,
-        content: block.content,
-        position: block.position,
-      })),
-    };
-  }
-
-  private toUserResponse(
-    user: UserEntity | null | undefined,
-  ) {
-    if (!user) {
-      return null;
-    }
-
-    return {
-      user_id: user.userId,
-      username: user.username,
-      email: user.email,
-      created_at: user.createdAt,
-    };
-  }
-
-  private createListQuery(): SelectQueryBuilder<NewsEntity> {
-    return this.newsRepo
-      .createQueryBuilder('news')
-      .leftJoinAndSelect('news.category', 'category')
-      .leftJoinAndSelect('news.author', 'author')
-      .leftJoinAndSelect('news.reviewer', 'reviewer')
-      .leftJoinAndSelect('news.newsTags', 'newsTags')
-      .leftJoinAndSelect('newsTags.tag', 'tag')
-      .leftJoinAndSelect('news.contentBlocks', 'contentBlock');
-  }
-
+ 
   // =====================================================
   // FIND ALL
   // =====================================================
@@ -1019,8 +699,6 @@ async update(
   return updatedNews;
 }
 
-
-
   // =====================================================
   // REMOVE
   // =====================================================
@@ -1067,75 +745,6 @@ async update(
     };
   }
 
-  private getUploadFilePath(
-    url: string | null | undefined,
-  ): string | null {
-    if (!url) {
-      return null;
-    }
-
-    // Chỉ xử lý ảnh thuộc thư mục uploads/news.
-    const normalized = url.replace(/\\/g, '/');
-
-    const match = normalized.match(
-      /(?:^|\/)uploads\/news\/([^/?#]+)$/,
-    );
-
-    if (!match) {
-      return null;
-    }
-
-    const filename = basename(match[1]);
-
-    // Chặn tên file không hợp lệ.
-    if (
-      !filename ||
-      filename === '.' ||
-      filename === '..'
-    ) {
-      return null;
-    }
-
-    return join(
-      process.cwd(),
-      'uploads',
-      'news',
-      filename,
-    );
-  }
-
-  private async deleteUploadFiles(
-    urls: Array<string | null | undefined>,
-  ): Promise<void> {
-    const paths = new Set(
-      urls
-        .map((url) => this.getUploadFilePath(url))
-        .filter(
-          (path): path is string => path !== null,
-        ),
-    );
-
-    await Promise.all(
-      [...paths].map(async (path) => {
-        try {
-          await unlink(path);
-        } catch (error) {
-          // File không tồn tại thì bỏ qua.
-          if (
-            typeof error === 'object' &&
-            error !== null &&
-            'code' in error &&
-            error.code === 'ENOENT'
-          ) {
-            return;
-          }
-
-          // Ghi nhận lỗi để không âm thầm bỏ sót file.
-          throw error;
-        }
-      }),
-    );
-  }
 
   // =====================================================
   // APPLY: SUBMITTED -> PROCESSING
@@ -2466,4 +2075,397 @@ async getPublicListing(dto: PublicNewsQueryDto) {
       totalPages: Math.ceil(total / limit),
     };
   }
+
+
+   // =====================================================
+  // HELPERS
+  // =====================================================
+
+  /**
+   * Trả về lỗi validation theo cấu trúc thống nhất.
+   *
+   * field sử dụng tên thuộc tính trong Entity/DTO.
+   */
+  private throwValidationError(
+    field: string,
+    message: string,
+  ): never {
+    throw new BadRequestException({
+      message: 'Validation failed',
+      errors: [
+        {
+          field,
+          messages: [message],
+        },
+      ],
+    });
+  }
+
+  private async findOneOrFail(
+    id: string,
+  ): Promise<NewsEntity> {
+    const news = await this.newsRepo.findOne({
+      where: { newsId: id },
+      relations: {
+        category: true,
+        author: true,
+        reviewer: true,
+        newsTags: { tag: true },
+        contentBlocks: true,
+      },
+    });
+
+    if (!news) {
+      throw new NotFoundException(
+        'Không tìm thấy bài viết',
+      );
+    }
+
+    return news;
+  }
+
+  private isStaff(user: UserEntity): boolean {
+    return (
+      user.role === 'admin' ||
+      user.role === 'editor' ||
+      user.role === 'super_admin'
+    );
+  }
+
+  private assertStaff(user: UserEntity): void {
+    if (!this.isStaff(user)) {
+      throw new ForbiddenException(
+        'Chỉ admin/editor được thực hiện thao tác này',
+      );
+    }
+  }
+
+  private assertAssignedReviewer(
+    news: NewsEntity,
+    user: UserEntity,
+  ): void {
+    this.assertStaff(user);
+
+    if (news.reviewerId !== user.userId) {
+      throw new ForbiddenException(
+        'Bạn không được phân công xử lý bài này',
+      );
+    }
+  }
+
+  /**
+   * Quyền chỉnh sửa:
+   * - Author: chỉ sửa bài của mình ở draft hoặc returned.
+   * - Staff: sửa draft/returned.
+   * - Staff ở processing: phải là reviewer được phân công.
+   */
+  private assertCanEdit(
+    news: NewsEntity,
+    user: UserEntity,
+  ): void {
+    if (user.role === 'author') {
+      if (news.authorId !== user.userId) {
+        throw new ForbiddenException(
+          'Không có quyền thao tác bài viết này',
+        );
+      }
+
+      if (!['draft', 'returned'].includes(news.status)) {
+        throw new ForbiddenException(
+          'Tác giả chỉ được sửa bài nháp hoặc bài bị trả về',
+        );
+      }
+
+      return;
+    }
+
+    if (this.isStaff(user)) {
+      if (news.status === 'processing') {
+        this.assertAssignedReviewer(news, user);
+        return;
+      }
+
+      if (!['draft', 'returned'].includes(news.status)) {
+        this.throwValidationError(
+          'status',
+          'Không thể chỉnh sửa bài viết ở trạng thái này',
+        );
+      }
+
+      return;
+    }
+
+    throw new ForbiddenException(
+      'Không có quyền chỉnh sửa bài viết này',
+    );
+  }
+
+  /**
+   * Quyền xóa:
+   * - Tác giả hoặc reviewer được phân công.
+   * - Chỉ xóa khi bài ở draft hoặc processing.
+   */
+  private assertCanDelete(
+    news: NewsEntity,
+    user: UserEntity,
+  ): void {
+    const isAuthor = news.authorId === user.userId;
+    const isReviewer = news.reviewerId === user.userId;
+
+    if (!isAuthor && !isReviewer) {
+      throw new ForbiddenException(
+        'Chỉ tác giả hoặc người review mới được phép xóa bài viết này',
+      );
+    }
+
+    if (!['draft', 'processing'].includes(news.status)) {
+      this.throwValidationError(
+        'status',
+        'Không thể xóa bài ở trạng thái này',
+      );
+    }
+  }
+
+  /**
+   * Đổi trạng thái bài viết.
+   *
+   * - Nếu trạng thái không đổi: giữ nguyên các ghi chú.
+   * - Nếu trạng thái thay đổi: xóa editorNote và requirementNote cũ.
+   * - Trường hợp returnToAuthor sẽ gán editorNote mới sau khi gọi hàm này.
+   */
+private changeStatus(
+  news: NewsEntity,
+  nextStatus: NewsEntity['status'],
+): void {
+  if (news.status === nextStatus) {
+    return;
+  }
+
+  if (
+    nextStatus === 'published' ||
+    nextStatus === 'scheduled'
+  ) {
+    news.requirementNote = null;
+    news.editorNote = null;
+  }
+
+  news.status = nextStatus;
+}
+  /**
+   * Chuẩn hóa nội dung content block.
+   */
+  private sanitizeBlockContent(
+    type: string,
+    content: string,
+    field: string,
+  ): string {
+    if (typeof content !== 'string') {
+      this.throwValidationError(
+        field,
+        'Nội dung block phải là chuỗi',
+      );
+    }
+
+    // Image/video chỉ lưu URL hoặc đường dẫn.
+    if (type === 'image' || type === 'video') {
+      const value = content.trim();
+
+      if (!value) {
+        this.throwValidationError(
+          field,
+          'URL hình ảnh hoặc video không được để trống',
+        );
+      }
+
+      return value;
+    }
+
+    const allowedTagsByType: Record<string, string[]> = {
+      paragraph: ['strong', 'em', 'u', 'a'],
+      heading1: ['em'],
+      heading2: ['em'],
+      quote: [],
+    };
+
+    const allowedTags = allowedTagsByType[type];
+
+    if (!allowedTags) {
+      this.throwValidationError(
+        field.replace(/\.content$/, '.type'),
+        `Loại content block không hợp lệ: ${type}`,
+      );
+    }
+
+    const cleanContent = sanitizeHtml(content, {
+      allowedTags,
+      allowedAttributes: {
+        a: ['href', 'target', 'rel'],
+      },
+      allowedSchemes: [
+        'http',
+        'https',
+        'mailto',
+      ],
+      allowProtocolRelative: false,
+    });
+
+    if (!cleanContent.trim()) {
+      this.throwValidationError(
+        field,
+        'Nội dung block không hợp lệ',
+      );
+    }
+
+    return cleanContent;
+  }
+
+  private toResponse(news: NewsEntity) {
+    return {
+      news_id: news.newsId,
+      title: news.title,
+      slug: news.slug,
+      summary: news.summary,
+
+      category_id: news.categoryId,
+      category: news.category
+        ? {
+            category_id: news.category.categoryId,
+            name: news.category.name,
+          }
+        : null,
+
+      author_id: news.authorId,
+      author: this.toUserResponse(news.author),
+
+      reviewer_id: news.reviewerId,
+      reviewer: this.toUserResponse(news.reviewer),
+
+      thumbnail: news.thumbnail,
+      status: news.status,
+      views: news.views,
+      published_at: news.publishedAt,
+      scheduled_at: news.scheduledAt,
+
+  editor_note: news.editorNote,
+
+requirement_note: news.requirementNote,
+      review_score: news.reviewScore,
+
+      news_tags: (news.newsTags ?? []).map((newsTag) => ({
+        news_id: newsTag.newsId,
+        tag_id: newsTag.tagId,
+        tag: newsTag.tag
+          ? {
+              tag_id: newsTag.tag.tagId,
+              name: newsTag.tag.name,
+            }
+          : null,
+      })),
+
+      content_blocks: (news.contentBlocks ?? []).map((block) => ({
+        block_id: block.blockId,
+        news_id: block.newsId,
+        type: block.type,
+        content: block.content,
+        position: block.position,
+      })),
+    };
+  }
+
+  private toUserResponse(
+    user: UserEntity | null | undefined,
+  ) {
+    if (!user) {
+      return null;
+    }
+
+    return {
+      user_id: user.userId,
+      username: user.username,
+      email: user.email,
+      created_at: user.createdAt,
+    };
+  }
+
+  private createListQuery(): SelectQueryBuilder<NewsEntity> {
+    return this.newsRepo
+      .createQueryBuilder('news')
+      .leftJoinAndSelect('news.category', 'category')
+      .leftJoinAndSelect('news.author', 'author')
+      .leftJoinAndSelect('news.reviewer', 'reviewer')
+      .leftJoinAndSelect('news.newsTags', 'newsTags')
+      .leftJoinAndSelect('newsTags.tag', 'tag')
+      .leftJoinAndSelect('news.contentBlocks', 'contentBlock');
+  }
+    private getUploadFilePath(
+    url: string | null | undefined,
+  ): string | null {
+    if (!url) {
+      return null;
+    }
+
+    // Chỉ xử lý ảnh thuộc thư mục uploads/news.
+    const normalized = url.replace(/\\/g, '/');
+
+    const match = normalized.match(
+      /(?:^|\/)uploads\/news\/([^/?#]+)$/,
+    );
+
+    if (!match) {
+      return null;
+    }
+
+    const filename = basename(match[1]);
+
+    // Chặn tên file không hợp lệ.
+    if (
+      !filename ||
+      filename === '.' ||
+      filename === '..'
+    ) {
+      return null;
+    }
+
+    return join(
+      process.cwd(),
+      'uploads',
+      'news',
+      filename,
+    );
+  }
+
+  private async deleteUploadFiles(
+    urls: Array<string | null | undefined>,
+  ): Promise<void> {
+    const paths = new Set(
+      urls
+        .map((url) => this.getUploadFilePath(url))
+        .filter(
+          (path): path is string => path !== null,
+        ),
+    );
+
+    await Promise.all(
+      [...paths].map(async (path) => {
+        try {
+          await unlink(path);
+        } catch (error) {
+          // File không tồn tại thì bỏ qua.
+          if (
+            typeof error === 'object' &&
+            error !== null &&
+            'code' in error &&
+            error.code === 'ENOENT'
+          ) {
+            return;
+          }
+
+          // Ghi nhận lỗi để không âm thầm bỏ sót file.
+          throw error;
+        }
+      }),
+    );
+  }
+
+
 }

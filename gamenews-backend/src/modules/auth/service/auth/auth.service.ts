@@ -134,105 +134,7 @@ export class AuthService {
     });
   }
 
-  // =====================================================
-  // REGISTER
-  // =====================================================
 
-  async register(dto: RegisterDto) {
-    const {
-      username,
-      email,
-      password,
-    } = dto;
-
-    const normalizedEmail = email.trim().toLowerCase();
-
-    const usernameExists = await this.userRepository.findOne({
-      where: {
-        username,
-      },
-    });
-
-    if (usernameExists) {
-      this.throwConflictError(
-        'username',
-        'Username đã tồn tại',
-      );
-    }
-
-    const verifiedUser = await this.userRepository.findOne({
-      where: {
-        email: normalizedEmail,
-        status: 'active',
-      },
-    });
-
-    if (verifiedUser) {
-      this.throwConflictError(
-        'email',
-        'Email đã được đăng ký',
-      );
-    }
-
-    const passwordHash = await bcrypt.hash(
-      password,
-      12,
-    );
-
-    const verificationToken = randomBytes(32).toString('hex');
-
-    const verificationTokenHash = await bcrypt.hash(
-      verificationToken,
-      12,
-    );
-
-    const verificationExpiresAt = new Date(
-      Date.now() + 24 * 60 * 60 * 1000,
-    );
-
-    const user = this.userRepository.create({
-      username,
-
-      email: normalizedEmail,
-
-      passwordHash,
-
-      role: 'user',
-
-      status: 'pending_verification',
-
-      verificationTokenHash,
-
-      verificationExpiresAt,
-    });
-
-    const savedUser = await this.userRepository.save(user);
-
-    await this.notificationService.createActivity(
-      'USER',
-      `Người dùng ${savedUser.username} vừa đăng ký tài khoản mới.`,
-    );
-
-    await this.mailService.sendVerificationEmail({
-      email: savedUser.email,
-      username: savedUser.username,
-      userId: savedUser.userId,
-      token: verificationToken,
-    });
-
-    return {
-      message:
-        'Đăng ký thành công. Vui lòng kiểm tra Gmail để xác thực tài khoản.',
-
-      user: {
-        userId: savedUser.userId,
-        username: savedUser.username,
-        email: savedUser.email,
-        role: savedUser.role,
-        status: savedUser.status,
-      },
-    };
-  }
 
   // =====================================================
   // BLACKLIST ACCESS TOKEN
@@ -456,59 +358,6 @@ export class AuthService {
     };
   }
 
-  // =====================================================
-  // LOGIN
-  // =====================================================
-async login(
-  dto: LoginDto,
-  deviceName: string | null,
-  ip: string | null,
-) {
-  const {
-    email,
-    password,
-    remember = false,
-  } = dto;
-
-  const normalizedEmail = email.trim().toLowerCase();
-
-  const user = await this.userRepository.findOne({
-    where: {
-      email: normalizedEmail,
-      status: 'active',
-    },
-  });
-
-  if (!user) {
-    this.throwValidationError(
-      'login',
-      'Email hoặc mật khẩu không chính xác',
-    );
-  }
-
-  const passwordValid = await bcrypt.compare(
-    password,
-    user.passwordHash,
-  );
-
-  if (!passwordValid) {
-    this.throwValidationError(
-      'login',
-      'Email hoặc mật khẩu không chính xác',
-    );
-  }
-
-  return this.issueTokens(
-    user,
-    remember,
-    deviceName,
-    ip,
-  );
-}
-
-  // =====================================================
-  // REQUEST PASSWORD RESET
-  // =====================================================
 
 // =====================================================
 // REQUEST PASSWORD RESET
@@ -772,6 +621,7 @@ async verifyPasswordResetOtp(
 }
 
 
+
 // =====================================================
 // RESET PASSWORD
 // =====================================================
@@ -880,6 +730,196 @@ async resetPassword(
   };
 }
 
+
+  // =====================================================
+  // REGISTER
+  // =====================================================
+
+  async register(dto: RegisterDto) {
+    const {
+      username,
+      email,
+      password,
+    } = dto;
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const usernameExists = await this.userRepository.findOne({
+      where: {
+        username,
+      },
+    });
+
+    if (usernameExists) {
+      this.throwConflictError(
+        'username',
+        'Username đã tồn tại',
+      );
+    }
+
+    const verifiedUser = await this.userRepository.findOne({
+      where: {
+        email: normalizedEmail,
+        status: 'active',
+      },
+    });
+
+    if (verifiedUser) {
+      this.throwConflictError(
+        'email',
+        'Email đã được đăng ký',
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(
+      password,
+      12,
+    );
+
+    const verificationToken = randomBytes(32).toString('hex');
+
+    const verificationTokenHash = await bcrypt.hash(
+      verificationToken,
+      12,
+    );
+
+    const verificationExpiresAt = new Date(
+      Date.now() + 24 * 60 * 60 * 1000,
+    );
+
+    const user = this.userRepository.create({
+      username,
+
+      email: normalizedEmail,
+
+      passwordHash,
+
+      role: 'user',
+
+      status: 'pending_verification',
+
+      verificationTokenHash,
+
+      verificationExpiresAt,
+    });
+
+    const savedUser = await this.userRepository.save(user);
+
+    await this.notificationService.createActivity(
+      'USER',
+      `Người dùng ${savedUser.username} vừa đăng ký tài khoản mới.`,
+    );
+
+    await this.mailService.sendVerificationEmail({
+      email: savedUser.email,
+      username: savedUser.username,
+      userId: savedUser.userId,
+      token: verificationToken,
+    });
+
+    return {
+      message:
+        'Đăng ký thành công. Vui lòng kiểm tra Gmail để xác thực tài khoản.',
+
+      user: {
+        userId: savedUser.userId,
+        username: savedUser.username,
+        email: savedUser.email,
+        role: savedUser.role,
+        status: savedUser.status,
+      },
+    };
+  }
+
+    // =====================================================
+  // LOGIN
+  // =====================================================
+async login(
+  dto: LoginDto,
+  deviceName: string | null,
+  ip: string | null,
+) {
+  const {
+    email,
+    password,
+    remember = false,
+  } = dto;
+
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const user = await this.userRepository.findOne({
+    where: {
+      email: normalizedEmail,
+      status: 'active',
+    },
+  });
+
+  if (!user) {
+    this.throwValidationError(
+      'login',
+      'Email hoặc mật khẩu không chính xác',
+    );
+  }
+
+  const passwordValid = await bcrypt.compare(
+    password,
+    user.passwordHash,
+  );
+
+  if (!passwordValid) {
+    this.throwValidationError(
+      'login',
+      'Email hoặc mật khẩu không chính xác',
+    );
+  }
+
+  return this.issueTokens(
+    user,
+    remember,
+    deviceName,
+    ip,
+  );
+}
+//GET ME
+async getMe(payload: {
+    userId?: string;
+    id?: string;
+    sub?: string;
+  }) {
+    const userId =
+      payload.userId ??
+      payload.id ??
+      payload.sub;
+
+    if (!userId) {
+      throw new UnauthorizedException(
+        'Không xác định được người dùng',
+      );
+    }
+
+    const user = await this.userRepository.findOne({
+      where: {
+        userId,
+      },
+      select: {
+        userId: true,
+        username: true,
+        email: true,
+        role: true,
+        status: true,
+      },
+    });
+
+    if (!user || user.status !== 'active') {
+      throw new UnauthorizedException(
+        'Tài khoản không tồn tại hoặc không hoạt động',
+      );
+    }
+
+    return {
+      user,
+    };
+  }
   // =====================================================
   // UPDATE USERNAME
   // =====================================================

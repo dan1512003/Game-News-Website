@@ -45,7 +45,6 @@ export class UsersService {
    * Tìm kiếm, lọc và phân trang.
    */
 
-
 async findAll(query: QueryUsersDto) {
   const page = Math.max(1, Number(query.page) || 1);
   const limit = Math.max(1, Number(query.limit) || 10);
@@ -217,9 +216,7 @@ async findByRole(query: QueryUsersDto) {
     totalPages: Math.ceil(total / limit),
   };
 }
-  /**
-   * GET /users/:id
-   */
+
 async findOne(id: string) {
   const user = await this.usersRepository.findOne({
     where: { userId: id },
@@ -283,9 +280,7 @@ async findOne(id: string) {
     reviewed_news_total: reviewedNews.length,
   };
 }
-  /**
-   * PATCH /users/:id
-   */
+
 async update(
   id: string,
   dto: UpdateUserDto,
@@ -396,9 +391,7 @@ async update(
 
   return this.toResponse(updated);
 }
-  /**
-   * DELETE /users/:id
-   */
+
   async remove(id: string) {
     const user = await this.usersRepository.findOneBy({
       userId: id,
@@ -417,9 +410,7 @@ async update(
       user_id: id,
     };
   }
-
-
-  
+ 
 async getDashboardStats() {
   const [total, banned] = await Promise.all([
     this.usersRepository.count(),

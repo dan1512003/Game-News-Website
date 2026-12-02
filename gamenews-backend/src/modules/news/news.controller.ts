@@ -43,35 +43,7 @@ export class NewsController {
   ) {}
 
   
-private attachContentBlockImages(
-  dto: CreateNewsDto | UpdateNewsDto,
-  files: Express.Multer.File[],
-): void {
-  if (!dto.contentBlocks?.length) return;
 
-  const imageFiles = new Map<number, Express.Multer.File>();
-
-  for (const file of files) {
-    const match = /^image_(\d+)$/.exec(file.fieldname);
-
-    if (match) {
-      imageFiles.set(Number(match[1]), file);
-    }
-  }
-
-  dto.contentBlocks = dto.contentBlocks.map((block) => {
-    if (block.type !== 'image') return block;
-
-    const file = imageFiles.get(Number(block.position));
-
-    if (!file) return block;
-
-    return {
-      ...block,
-      content: `/uploads/news/${file.filename}`,
-    };
-  });
-}
   // GET /news/public
   // Danh sách bài viết công khai, có phân trang và lọc
   @Public()
@@ -380,9 +352,6 @@ update(
     return this.newsService.unpublish(id, user);
   }
 
-
-  
-
   // GET /news/public/:id/related?page=1&limit=6
   // Danh sách bài viết liên quan
   @Public()
@@ -411,5 +380,34 @@ findDetail(
     id,
     user?.userId ? String(user.userId) : null,
   );
+}
+private attachContentBlockImages(
+  dto: CreateNewsDto | UpdateNewsDto,
+  files: Express.Multer.File[],
+): void {
+  if (!dto.contentBlocks?.length) return;
+
+  const imageFiles = new Map<number, Express.Multer.File>();
+
+  for (const file of files) {
+    const match = /^image_(\d+)$/.exec(file.fieldname);
+
+    if (match) {
+      imageFiles.set(Number(match[1]), file);
+    }
+  }
+
+  dto.contentBlocks = dto.contentBlocks.map((block) => {
+    if (block.type !== 'image') return block;
+
+    const file = imageFiles.get(Number(block.position));
+
+    if (!file) return block;
+
+    return {
+      ...block,
+      content: `/uploads/news/${file.filename}`,
+    };
+  });
 }
 }

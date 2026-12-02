@@ -81,20 +81,9 @@ export class AuthController {
   ) {}
 
 
-  // =====================================================
-  // REGISTER
-  // POST /auth/register
-  // =====================================================
+  
 
-  @Post('register')
-  register(
-    @Body() dto: RegisterDto,
-  ) {
-    return this.authService.register(dto);
-  }
-
-
-  // =====================================================
+    // =====================================================
   // VERIFY EMAIL
   // GET /auth/verify-email
   // =====================================================
@@ -110,38 +99,6 @@ export class AuthController {
     );
   }
 
-
-  // =====================================================
-  // LOGIN
-  // POST /auth/login
-  //
-  // BFF nhận cả accessToken và refreshToken
-  // rồi lưu vào PostgreSQL.
-  // Không set cookie tại Auth API.
-  // =====================================================
-
-  @Post('login')
-  @HttpCode(200)
-  async login(
-    @Req() req: Request,
-    @Body() dto: LoginDto,
-  ) {
-    const deviceName =
-      req.headers['user-agent'] ?? null;
-
-    const result = await this.authService.login(
-      dto,
-      deviceName,
-      req.ip ?? null,
-    );
-
-    return {
-      user: result.user,
-      accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
-      refreshExpiresAt: result.refreshExpiresAt,
-    };
-  }
 
 
   // =====================================================
@@ -459,60 +416,6 @@ export class AuthController {
   }
 
 
-  // =====================================================
-  // GET ME
-  // GET /auth/me
-  //
-  // Vẫn sử dụng JWT access token.
-  // =====================================================
-
-  @Get('me')
-  @UseGuards(AuthGuard('jwt'))
-  @HttpCode(200)
-  async getMe(
-    @Req() req: Request,
-  ) {
-    const payload = req.user as {
-      userId?: string;
-      id?: string;
-      sub?: string;
-    };
-
-    const userId =
-      payload.userId ??
-      payload.id ??
-      payload.sub;
-
-    if (!userId) {
-      throw new UnauthorizedException(
-        'Không xác định được người dùng',
-      );
-    }
-
-    const user = await this.userRepo.findOne({
-      where: {
-        userId,
-      },
-      select: {
-        userId: true,
-        username: true,
-        email: true,
-        role: true,
-        status: true,
-      },
-    });
-
-    if (!user || user.status !== 'active') {
-      throw new UnauthorizedException(
-        'Tài khoản không tồn tại hoặc không hoạt động',
-      );
-    }
-
-    return {
-      user,
-    };
-  }
-
 
   // =====================================================
   // REQUEST PASSWORD RESET
@@ -575,11 +478,6 @@ export class AuthController {
   // RESET PASSWORD
   // POST /auth/password-reset/reset
   //
-  // Header:
-  // x-reset-token: reset token
-  //
-  // Không đọc cookie.
-  // =====================================================
 
   @Post('password-reset/reset')
   @HttpCode(200)
@@ -611,13 +509,65 @@ export class AuthController {
     };
   }
 
+// =====================================================
+  // REGISTER
+  // POST /auth/register
+  // =====================================================
+
+  @Post('register')
+  register(
+    @Body() dto: RegisterDto,
+  ) {
+    return this.authService.register(dto);
+  }
+  // =====================================================
+  // LOGIN
+  // POST /auth/login
+  @Post('login')
+  @HttpCode(200)
+  async login(
+    @Req() req: Request,
+    @Body() dto: LoginDto,
+  ) {
+    const deviceName =
+      req.headers['user-agent'] ?? null;
+
+    const result = await this.authService.login(
+      dto,
+      deviceName,
+      req.ip ?? null,
+    );
+
+    return {
+      user: result.user,
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+      refreshExpiresAt: result.refreshExpiresAt,
+    };
+  }
+
+
+  // =====================================================
+  // GET ME
+  // GET /auth/me
+
+
+  @Get('me')
+  @UseGuards(AuthGuard('jwt'))
+  @HttpCode(200)
+ async getMe(@Req() req: Request) {
+  const payload = req.user as {
+    userId?: string;
+    id?: string;
+    sub?: string;
+  };
+
+  return this.authService.getMe(payload);
+}
 
   // =====================================================
   // UPDATE USERNAME
   // PATCH /auth/username
-  //
-  // Vẫn sử dụng JWT access token.
-  // =====================================================
 
   @Patch('username')
   @UseGuards(AuthGuard('jwt'))
@@ -639,12 +589,6 @@ export class AuthController {
   // CHANGE PASSWORD
   // PATCH /auth/password
   //
-  // Authorization: Bearer accessToken
-  // x-refresh-token: refreshToken
-  //
-  // Thu hồi token cũ, blacklist access token,
-  // tạo token mới và trả về cho BFF.
-  // =====================================================
 
   @Patch('password')
   @UseGuards(AuthGuard('jwt'))

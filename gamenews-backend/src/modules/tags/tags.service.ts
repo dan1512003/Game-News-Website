@@ -22,83 +22,6 @@ export class TagsService {
   ) {}
 
   // =====================================================
-  // ERROR HELPERS
-  // =====================================================
-
-  /**
-   * Lỗi dữ liệu không hợp lệ - HTTP 400.
-   */
-  private throwValidationError(
-    field: string,
-    message: string,
-  ): never {
-    throw new BadRequestException({
-      message: 'Validation failed',
-      errors: [
-        {
-          field,
-          messages: [message],
-        },
-      ],
-    });
-  }
-
-  /**
-   * Lỗi dữ liệu đã tồn tại hoặc không thể thực hiện - HTTP 409.
-   */
-  private throwConflictError(
-    field: string,
-    message: string,
-  ): never {
-    throw new ConflictException({
-      message: 'Validation failed',
-      errors: [
-        {
-          field,
-          messages: [message],
-        },
-      ],
-    });
-  }
-
-  /**
-   * Lấy mã lỗi PostgreSQL từ lỗi TypeORM.
-   */
-  private getDatabaseErrorCode(
-    error: unknown,
-  ): string | undefined {
-    if (!error || typeof error !== 'object') {
-      return undefined;
-    }
-
-    const err = error as {
-      code?: string;
-      driverError?: {
-        code?: string;
-      };
-    };
-
-    return err.code ?? err.driverError?.code;
-  }
-
-  /**
-   * Xử lý lỗi database.
-   */
-  private handleDatabaseError(error: unknown): never {
-    const code = this.getDatabaseErrorCode(error);
-
-    // PostgreSQL: unique_violation
-    if (code === '23505') {
-      this.throwConflictError(
-        'name',
-        'Tên thẻ đã tồn tại',
-      );
-    }
-
-    throw error;
-  }
-
-  // =====================================================
   // DANH SÁCH + TÌM KIẾM + PHÂN TRANG
   // =====================================================
 
@@ -333,4 +256,80 @@ export class TagsService {
       total,
     };
   }
+
+
+  
+  /**
+   * Lỗi dữ liệu không hợp lệ - HTTP 400.
+   */
+  private throwValidationError(
+    field: string,
+    message: string,
+  ): never {
+    throw new BadRequestException({
+      message: 'Validation failed',
+      errors: [
+        {
+          field,
+          messages: [message],
+        },
+      ],
+    });
+  }
+
+  /**
+   * Lỗi dữ liệu đã tồn tại hoặc không thể thực hiện - HTTP 409.
+   */
+  private throwConflictError(
+    field: string,
+    message: string,
+  ): never {
+    throw new ConflictException({
+      message: 'Validation failed',
+      errors: [
+        {
+          field,
+          messages: [message],
+        },
+      ],
+    });
+  }
+
+  /**
+   * Lấy mã lỗi PostgreSQL từ lỗi TypeORM.
+   */
+  private getDatabaseErrorCode(
+    error: unknown,
+  ): string | undefined {
+    if (!error || typeof error !== 'object') {
+      return undefined;
+    }
+
+    const err = error as {
+      code?: string;
+      driverError?: {
+        code?: string;
+      };
+    };
+
+    return err.code ?? err.driverError?.code;
+  }
+
+  /**
+   * Xử lý lỗi database.
+   */
+  private handleDatabaseError(error: unknown): never {
+    const code = this.getDatabaseErrorCode(error);
+
+    // PostgreSQL: unique_violation
+    if (code === '23505') {
+      this.throwConflictError(
+        'name',
+        'Tên thẻ đã tồn tại',
+      );
+    }
+
+    throw error;
+  }
+
 }

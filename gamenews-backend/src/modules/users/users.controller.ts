@@ -25,8 +25,6 @@ interface AuthenticatedRequest extends Request {
     role: string;
   };
 }
-
-
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
 
@@ -45,14 +43,12 @@ export class UsersController {
   findAll(@Query() query: QueryUsersDto) {
     return this.usersService.findAll(query);
   }
-
   // Chi tiết người dùng
   @Roles('admin', 'super_admin','author','editor')
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.usersService.findOne(id);
   }
-
   // Cập nhật role và status
   @Roles('admin', 'super_admin')
   @Patch(':id')

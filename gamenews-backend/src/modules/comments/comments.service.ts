@@ -37,54 +37,7 @@ export class CommentsService {
   ) {}
 
 
-
   
-  /**
-   * Chuẩn hóa dữ liệu trả về cho Angular.
-   * Không trả toàn bộ entity hoặc các quan hệ không cần thiết.
-   */
-  private toResponse(comment: CommentEntity) {
-    return {
-      comment_id: comment.commentId,
-      news_id: comment.newsId,
-      user_id: comment.userId,
-      parent_comment_id: comment.parentId,
-      content: comment.content,
-      status: comment.status,
-      likes: comment.likes,
-      created_at: comment.createdAt,
-
-      user: comment.user
-        ? {
-            username: comment.user.username,
-            email: comment.user.email,
-          }
-        : null,
-
-      news: comment.news
-        ? {
-            title: comment.news.title,
-            slug: comment.news.slug,
-            thumbnail: comment.news.thumbnail,
-            status: comment.news.status,
-            published_at: comment.news.publishedAt,
-            views: comment.news.views,
-            category_id: comment.news.categoryId,
-            author: comment.news.author?.username ?? null,
-          }
-        : null,
-
-      parent: comment.parent
-        ? {
-            comment_id: comment.parent.commentId,
-            user_id: comment.parent.userId,
-            username: comment.parent.user?.username ?? null,
-            content: comment.parent.content,
-          }
-        : null,
-    };
-  }
-
   /**
    * GET /comments
    * Danh sách + tìm kiếm + lọc + phân trang.
@@ -247,39 +200,6 @@ async findAll(query: QueryCommentsDto) {
     return this.toResponse(comment);
   }
 
-  /**
-   * GET /comments/:id/parent
-   * Lấy bình luận cha nếu có.
-   */
-  async findParent(id: string) {
-    const comment = await this.commentsRepository.findOne({
-      where: { commentId: id },
-      relations: {
-        parent: {
-          user: true,
-        },
-      },
-    });
-
-    if (!comment) {
-      throw new NotFoundException(
-        'Không tìm thấy bình luận',
-      );
-    }
-
-    if (!comment.parent) {
-      return null;
-    }
-
-    return {
-      comment_id: comment.parent.commentId,
-      user_id: comment.parent.userId,
-      username: comment.parent.user?.username ?? null,
-      content: comment.parent.content,
-      status: comment.parent.status,
-      created_at: comment.parent.createdAt,
-    };
-  }
 
   /**
    * PATCH /comments/:id/status
@@ -376,38 +296,6 @@ async findAll(query: QueryCommentsDto) {
     };
   }
   
-async getDashboardStats() {
-  const rows = await this.commentsRepository
-    .createQueryBuilder('comment')
-    .select('comment.status', 'status')
-    .addSelect('COUNT(*)', 'count')
-    .groupBy('comment.status')
-    .getRawMany<{ status: string; count: string }>();
-
-  const byStatus: Record<string, number> = {
-    pending: 0,
-    approved: 0,
-    spam: 0,
-  };
-
-  let total = 0;
-
-  for (const row of rows) {
-    const count = Number(row.count);
-
-    total += count;
-    byStatus[row.status] = count;
-  }
-
-  return {
-    total,
-    pending: byStatus['pending'],
-    approved: byStatus['approved'],
-    spam: byStatus['spam'],
-  };
-}
-
-
 
   // 1. CREATE COMMENT
 
@@ -546,6 +434,39 @@ await this.notificationService.createActivity(
     };
   }
 
+  /**
+   * GET /comments/:id/parent
+   * Lấy bình luận cha nếu có.
+   */
+  async findParent(id: string) {
+    const comment = await this.commentsRepository.findOne({
+      where: { commentId: id },
+      relations: {
+        parent: {
+          user: true,
+        },
+      },
+    });
+
+    if (!comment) {
+      throw new NotFoundException(
+        'Không tìm thấy bình luận',
+      );
+    }
+
+    if (!comment.parent) {
+      return null;
+    }
+
+    return {
+      comment_id: comment.parent.commentId,
+      user_id: comment.parent.userId,
+      username: comment.parent.user?.username ?? null,
+      content: comment.parent.content,
+      status: comment.parent.status,
+      created_at: comment.parent.createdAt,
+    };
+  }
 
   // 2. FIND COMMENTS BY NEWS
  
@@ -576,6 +497,36 @@ await this.notificationService.createActivity(
     );
   }
 
+async getDashboardStats() {
+  const rows = await this.commentsRepository
+    .createQueryBuilder('comment')
+    .select('comment.status', 'status')
+    .addSelect('COUNT(*)', 'count')
+    .groupBy('comment.status')
+    .getRawMany<{ status: string; count: string }>();
+
+  const byStatus: Record<string, number> = {
+    pending: 0,
+    approved: 0,
+    spam: 0,
+  };
+
+  let total = 0;
+
+  for (const row of rows) {
+    const count = Number(row.count);
+
+    total += count;
+    byStatus[row.status] = count;
+  }
+
+  return {
+    total,
+    pending: byStatus['pending'],
+    approved: byStatus['approved'],
+    spam: byStatus['spam'],
+  };
+}
 
   // 3. TOGGLE LIKE
 
@@ -815,4 +766,50 @@ await this.notificationService.createActivity(
         : null,
     }));
   }
+  /**
+   * Chuẩn hóa dữ liệu trả về cho Angular.
+   * Không trả toàn bộ entity hoặc các quan hệ không cần thiết.
+   */
+  private toResponse(comment: CommentEntity) {
+    return {
+      comment_id: comment.commentId,
+      news_id: comment.newsId,
+      user_id: comment.userId,
+      parent_comment_id: comment.parentId,
+      content: comment.content,
+      status: comment.status,
+      likes: comment.likes,
+      created_at: comment.createdAt,
+
+      user: comment.user
+        ? {
+            username: comment.user.username,
+            email: comment.user.email,
+          }
+        : null,
+
+      news: comment.news
+        ? {
+            title: comment.news.title,
+            slug: comment.news.slug,
+            thumbnail: comment.news.thumbnail,
+            status: comment.news.status,
+            published_at: comment.news.publishedAt,
+            views: comment.news.views,
+            category_id: comment.news.categoryId,
+            author: comment.news.author?.username ?? null,
+          }
+        : null,
+
+      parent: comment.parent
+        ? {
+            comment_id: comment.parent.commentId,
+            user_id: comment.parent.userId,
+            username: comment.parent.user?.username ?? null,
+            content: comment.parent.content,
+          }
+        : null,
+    };
+  }
+
 }

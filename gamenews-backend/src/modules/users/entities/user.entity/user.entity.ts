@@ -51,13 +51,6 @@ export class UserEntity {
   })
   role: string;
 
-  /**
-   * Trạng thái tài khoản:
-   *
-   * pending_verification
-   * active
-   * banned
-   */
   @Column({
     type: 'varchar',
     length: 30,
@@ -65,11 +58,6 @@ export class UserEntity {
   })
   status: string;
 
-  /**
-   * Hash của verification token.
-   *
-   * KHÔNG lưu token gốc vào database.
-   */
   @Column({
     name: 'verification_token_hash',
     type: 'text',
