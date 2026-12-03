@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net">
   <diagram name="Trang-1" id="sKO9vmvSTASB5Zbk5I91">
-    <mxGraphModel dx="1036" dy="529" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+    <mxGraphModel dx="1246" dy="636" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -8,7 +8,7 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="hyVf6Yr4yp0bKUmYusuO-1" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;labelPerimeter=1;" value="Biên tập viên" vertex="1">
-          <mxGeometry height="60" width="30" x="80" y="180" as="geometry" />
+          <mxGeometry height="60" width="30" x="80" y="175" as="geometry" />
         </mxCell>
         <mxCell id="hyVf6Yr4yp0bKUmYusuO-2" parent="1" style="ellipse;whiteSpace=wrap;html=1;" value="Quản lý người dùng" vertex="1">
           <mxGeometry height="70" width="140" x="290" y="170" as="geometry" />
