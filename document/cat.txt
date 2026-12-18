@@ -48,4 +48,4 @@ my-nest-app/
 └── tsconfig.build.json
 
 
-'i hate code bye'
+'i hate it bye'
