@@ -40,6 +40,7 @@ export class PublicNewsQueryDto {
   // @MaxLength(100)
   // pageType?: string;
 
+  
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

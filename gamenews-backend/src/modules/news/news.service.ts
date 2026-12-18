@@ -495,6 +495,7 @@ async create(
 
 
 
+
 async update(
   id: string,
   dto: UpdateNewsDto,
@@ -505,29 +506,48 @@ async update(
     type: typeof dto.categoryId,
   });
 
-  // Lưu trạng thái cũ để kiểm tra thông báo.
-  let previousStatus: NewsEntity['status'] | null = null;
-
   const updatedNews = await this.dataSource.transaction(
     async (manager) => {
       const repo = manager.getRepository(NewsEntity);
       const tagRepo = manager.getRepository(NewsTagEntity);
       const blockRepo = manager.getRepository(ContentBlockEntity);
 
-      // Lấy Entity trong transaction.
+      // =========================================
+      // KIỂM TRA DỮ LIỆU ĐẦU VÀO
+      // =========================================
+
+      if (
+        dto.status !== undefined ||
+        dto.requirementNote !== undefined ||
+        dto.editorNote !== undefined
+      ) {
+        this.throwValidationError(
+          'status',
+          'API cập nhật nội dung không hỗ trợ thay đổi trạng thái hoặc ghi chú nghiệp vụ',
+        );
+      }
+
+      // =========================================
+      // LẤY BÀI VIẾT
+      // =========================================
+
       const news = await repo.findOne({
         where: { newsId: id },
       });
 
       if (!news) {
-        throw new NotFoundException('Không tìm thấy bài viết.');
+        throw new NotFoundException(
+          'Không tìm thấy bài viết.',
+        );
       }
 
+      // Chỉ kiểm tra quyền chỉnh sửa nội dung.
       this.assertCanEdit(news, user);
 
-      previousStatus = news.status;
+      // =========================================
+      // CẬP NHẬT THÔNG TIN CƠ BẢN
+      // =========================================
 
-      // Cập nhật thông tin cơ bản.
       if (dto.title !== undefined) {
         news.title = dto.title;
       }
@@ -552,73 +572,26 @@ async update(
         news.reviewScore = dto.reviewScore;
       }
 
-      // Cập nhật trạng thái.
-      if (dto.status !== undefined && this.isStaff(user)) {
-
-        // RETURNED: Bắt buộc có ghi chú trả bài.
-        if (dto.status === 'returned') {
-          if (!dto.editorNote?.trim()) {
-            this.throwValidationError(
-              'editorNote',
-              'Ghi chú trả bài không được để trống',
-            );
-          }
-        }
-
-        // SCHEDULED: Bắt buộc có thời gian hợp lệ trong tương lai.
-        if (dto.status === 'scheduled') {
-          if (!dto.scheduledAt) {
-            this.throwValidationError(
-              'scheduledAt',
-              'Vui lòng chọn thời gian lên lịch xuất bản',
-            );
-          }
-
-          const date = new Date(dto.scheduledAt);
-
-          if (
-            Number.isNaN(date.getTime()) ||
-            date.getTime() <= Date.now()
-          ) {
-            this.throwValidationError(
-              'scheduledAt',
-              'Thời gian lên lịch phải ở tương lai',
-            );
-          }
-
-          news.scheduledAt = date;
-        }
-
-        this.changeStatus(news, dto.status);
-
-        // PUBLISHED: Cập nhật thời gian xuất bản.
-        if (
-          previousStatus !== dto.status &&
-          dto.status === 'published'
-        ) {
-          news.publishedAt = new Date();
-          news.scheduledAt = null;
-        }
-
-        // RETURNED: Lưu ghi chú trả bài.
-        if (dto.status === 'returned') {
-          news.editorNote = dto.editorNote!.trim();
-        }
-      }
-
       console.log('[BEFORE SAVE]', {
         categoryId: news.categoryId,
+        status: news.status,
       });
 
       await repo.save(news);
 
       console.log('[AFTER SAVE]', {
         categoryId: news.categoryId,
+        status: news.status,
       });
 
-      // Cập nhật tags.
+      // =========================================
+      // CẬP NHẬT TAGS
+      // =========================================
+
       if (dto.tagIds !== undefined) {
-        await tagRepo.delete({ newsId: id });
+        await tagRepo.delete({
+          newsId: id,
+        });
 
         const uniqueTagIds = [...new Set(dto.tagIds)];
 
@@ -634,9 +607,14 @@ async update(
         }
       }
 
-      // Cập nhật content blocks.
+      // =========================================
+      // CẬP NHẬT CONTENT BLOCKS
+      // =========================================
+
       if (dto.contentBlocks !== undefined) {
-        await blockRepo.delete({ newsId: id });
+        await blockRepo.delete({
+          newsId: id,
+        });
 
         if (dto.contentBlocks.length > 0) {
           const blocks = dto.contentBlocks.map(
@@ -657,7 +635,10 @@ async update(
         }
       }
 
-      // Truy vấn lại bằng chính transaction manager.
+      // =========================================
+      // TRUY VẤN LẠI BÀI VIẾT
+      // =========================================
+
       return repo.findOneOrFail({
         where: { newsId: id },
         relations: {
@@ -671,33 +652,9 @@ async update(
     },
   );
 
-  // =====================================================
-  // THÔNG BÁO SAU KHI TRANSACTION HOÀN TẤT
-  // =====================================================
-
-  if (
-    updatedNews &&
-    previousStatus !== updatedNews.status
-  ) {
-    if (updatedNews.status === 'published') {
-      await this.notificationService.createActivity(
-        'NEWS',
-        `${user.username} đã xuất bản bài viết "${updatedNews.title}".`,
-      );
-    }
-
-    if (updatedNews.status === 'scheduled') {
-      await this.notificationService.createActivity(
-        'NEWS',
-        `${user.username} đã lên lịch bài viết "${updatedNews.title}".`,
-      );
-    }
-
- 
-  }
-
   return updatedNews;
 }
+
 
   // =====================================================
   // REMOVE
@@ -916,9 +873,7 @@ async returnToAuthor(
   // REQUIRE EDIT
   // =====================================================
 
-// =====================================================
-// REQUIRE EDIT
-// =====================================================
+
 
 async requireEdit(
   id: string,
@@ -1269,6 +1224,8 @@ private normalizeCategory(value?: string | null): string {
 
 
 
+
+
 async getPublicListing(dto: PublicNewsQueryDto) {
   // ==========================================================
   // 1. PAGINATION
@@ -1315,36 +1272,12 @@ async getPublicListing(dto: PublicNewsQueryDto) {
   }
 
   // ==========================================================
-  // 4. LATEST NEWS FILTER
+  // 4. REVIEW SCORE FILTER
   // ==========================================================
 
-  if (!hasCategory && !isReviews) {
-    const latestNews = await this.newsRepo
-      .createQueryBuilder('news')
-      .select('news.newsId', 'newsId')
-      .where('news.status = :status', {
-        status: 'published',
-      })
-      .orderBy('news.publishedAt', 'DESC')
-      .addOrderBy('news.newsId', 'DESC')
-      .limit(3)
-      .getRawMany<{ newsId: string }>();
-
-    const latestNewsIds = latestNews.map(
-      item => item.newsId,
-    );
-
-    if (latestNewsIds.length > 0) {
-      query.andWhere(
-        'news.newsId NOT IN (:...latestNewsIds)',
-        { latestNewsIds },
-      );
-    }
+  if (isReviews) {
+    query.andWhere('news.reviewScore IS NOT NULL');
   }
-
-  // ==========================================================
-  // 5. REVIEW SCORE FILTER
-  // ==========================================================
 
   if (minScore !== undefined) {
     query.andWhere(
@@ -1354,19 +1287,54 @@ async getPublicListing(dto: PublicNewsQueryDto) {
   }
 
   // ==========================================================
-  // 6. EXECUTE QUERY
+  // 5. DETERMINE HOME LISTING
   // ==========================================================
 
-  const [items, total] = await query
+  const isHome = categoryNames.length === 0;
+
+  // ==========================================================
+  // 6. PAGINATION OFFSET
+  // ==========================================================
+
+  const offset = (page - 1) * limit;
+
+  // ==========================================================
+  // 7. EXECUTE QUERY
+  // ==========================================================
+
+  // Trang chủ:
+  // Lấy toàn bộ bài viết để Frontend tự chia Featured
+  // và Tin Mới Nhất từ cùng một mảng dữ liệu.
+
+  // Category / Reviews:
+  // Giữ nguyên phân trang phía Backend.
+
+  const orderedQuery = query
     .orderBy('news.publishedAt', 'DESC')
-    .addOrderBy('news.newsId', 'DESC')
-    .skip((page - 1) * limit)
-    .take(limit)
-    .getManyAndCount();
+    .addOrderBy('news.newsId', 'DESC');
+
+  const [items, total] = isHome
+    ? await orderedQuery.getManyAndCount()
+    : await orderedQuery
+        .skip(offset)
+        .take(limit)
+        .getManyAndCount();
 
   // ==========================================================
-  // 7. RESPONSE
+  // 8. RESPONSE
   // ==========================================================
+
+  if (isHome) {
+    return {
+      items: items.map(item =>
+        this.toPublicItem(item),
+      ),
+      total,
+      page: 1,
+      limit: total || 1,
+      totalPages: 1,
+    };
+  }
 
   return {
     items: items.map(item =>
@@ -1381,14 +1349,10 @@ async getPublicListing(dto: PublicNewsQueryDto) {
 
 
 
-
   // =====================================================
   // PUBLIC SEARCH
   // =====================================================
 
-  /*
-   * Tìm kiếm bài viết.
-   */
   async searchPublicNews(
     dto: PublicNewsQueryDto,
   ) {
@@ -1466,24 +1430,45 @@ async getPublicListing(dto: PublicNewsQueryDto) {
   /*
    * Danh sách bài thịnh hành theo lượt xem.
    */
-  async getTrending(limit = 5) {
-    const safeLimit = Math.min(
-      10,
-      Math.max(1, Math.trunc(Number(limit) || 5)),
-    );
+/*
+ * Danh sách bài thịnh hành theo lượt xem trong tháng hiện tại.
+ * Chỉ hiển thị bài viết có lượt xem lớn hơn 0.
+ */
+async getTrending(limit = 5) {
+  const safeLimit = Math.min(
+    10,
+    Math.max(1, Math.trunc(Number(limit) || 5)),
+  );
 
-    const items = await this.createPublicQuery()
-      .orderBy('news.views', 'DESC')
-      .addOrderBy('news.publishedAt', 'DESC')
-      .addOrderBy('news.newsId', 'DESC')
-      .take(safeLimit)
-      .getMany();
+  // Thời điểm bắt đầu tháng hiện tại
+  const now = new Date();
 
-    return items.map((item) =>
-      this.toPublicItem(item),
-    );
-  }
+  const startOfMonth = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    1,
+  );
 
+  const items = await this.createPublicQuery()
+    .andWhere(
+      'news.publishedAt >= :startOfMonth',
+      { startOfMonth },
+    )
+    .andWhere(
+      'news.publishedAt <= :now',
+      { now },
+    )
+    .andWhere('news.views > 0')
+    .orderBy('news.views', 'DESC')
+    .addOrderBy('news.publishedAt', 'DESC')
+    .addOrderBy('news.newsId', 'DESC')
+    .take(safeLimit)
+    .getMany();
+
+  return items.map(item =>
+    this.toPublicItem(item),
+  );
+}
   // =====================================================
   // PUBLIC QUERY HELPERS
   // =====================================================
@@ -2153,52 +2138,79 @@ async getPublicListing(dto: PublicNewsQueryDto) {
     }
   }
 
-  /**
-   * Quyền chỉnh sửa:
-   * - Author: chỉ sửa bài của mình ở draft hoặc returned.
-   * - Staff: sửa draft/returned.
-   * - Staff ở processing: phải là reviewer được phân công.
-   */
-  private assertCanEdit(
-    news: NewsEntity,
-    user: UserEntity,
-  ): void {
-    if (user.role === 'author') {
-      if (news.authorId !== user.userId) {
-        throw new ForbiddenException(
-          'Không có quyền thao tác bài viết này',
-        );
-      }
 
-      if (!['draft', 'returned'].includes(news.status)) {
-        throw new ForbiddenException(
-          'Tác giả chỉ được sửa bài nháp hoặc bài bị trả về',
-        );
-      }
+private assertCanEdit(
+  news: NewsEntity,
+  user: UserEntity,
+): void {
+  const isOwner =
+    String(news.authorId) === String(user.userId);
 
-      return;
-    }
+  const isReviewer =
+    this.isStaff(user) &&
+    String(news.reviewerId) === String(user.userId);
 
-    if (this.isStaff(user)) {
-      if (news.status === 'processing') {
-        this.assertAssignedReviewer(news, user);
-        return;
-      }
-
-      if (!['draft', 'returned'].includes(news.status)) {
-        this.throwValidationError(
-          'status',
-          'Không thể chỉnh sửa bài viết ở trạng thái này',
-        );
-      }
-
+  // =========================================
+  // DRAFT
+  // Chỉ chủ bài viết được chỉnh sửa.
+  // =========================================
+  if (news.status === 'draft') {
+    if (isOwner) {
       return;
     }
 
     throw new ForbiddenException(
-      'Không có quyền chỉnh sửa bài viết này',
+      'Chỉ chủ sở hữu bài viết mới được chỉnh sửa bài nháp',
     );
   }
+
+  // =========================================
+  // RETURNED
+  // Chỉ chủ bài viết được chỉnh sửa.
+  // =========================================
+  if (news.status === 'returned') {
+    if (isOwner) {
+      return;
+    }
+
+    throw new ForbiddenException(
+      'Chỉ chủ sở hữu bài viết mới được chỉnh sửa bài bị trả về',
+    );
+  }
+
+  // =========================================
+  // PROCESSING
+  // Chỉ Reviewer được phân công được chỉnh sửa.
+  // =========================================
+  if (news.status === 'processing') {
+    if (isReviewer) {
+      return;
+    }
+
+    throw new ForbiddenException(
+      'Chỉ người được phân công duyệt bài mới được chỉnh sửa nội dung',
+    );
+  }
+
+  // =========================================
+  // SCHEDULED / PUBLISHED / SUBMITTED
+  // Không cho phép chỉnh sửa trực tiếp.
+  // =========================================
+  if (
+    ['scheduled', 'published', 'submitted'].includes(
+      news.status,
+    )
+  ) {
+    throw new ForbiddenException(
+      'Không thể chỉnh sửa nội dung bài viết ở trạng thái này',
+    );
+  }
+
+  this.throwValidationError(
+    'status',
+    'Không thể chỉnh sửa nội dung bài viết ở trạng thái này',
+  );
+}
 
   /**
    * Quyền xóa:

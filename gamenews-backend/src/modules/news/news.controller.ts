@@ -321,7 +321,7 @@ update(
   // =====================================================
 // ,'super_admin'
   @Post(':id/schedule')
-  @Roles('admin', 'editor')
+  @Roles('admin', 'editor','super_admin')
   schedule(
     @Param('id') id: string,
     @Body() dto: ScheduleNewsDto,

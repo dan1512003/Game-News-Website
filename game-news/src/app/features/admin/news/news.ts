@@ -461,7 +461,27 @@ export class News {
     this.trackAllActions();
     this.trackFailedActions();
   }
+// =====================================================
+// WORKFLOW LISTENER
+// =====================================================
 
+private initializeWorkflowListeners(): void {
+  this.actions$
+    .pipe(
+      ofType(NewsActions.newsWorkflowSuccess),
+      takeUntilDestroyed(this.destroyRef),
+    )
+    .subscribe(({ news, message }) => {
+      console.log('[WORKFLOW SUCCESS]', {
+        newsId: news.news_id,
+        status: news.status,
+        message,
+      });
+
+      // Tải lại danh sách theo tab và trang hiện tại.
+      this.fetchPage(this.currentPage() || 1);
+    });
+}
   // =====================================================
   // PAGE LOADING
   // =====================================================
@@ -758,6 +778,8 @@ readonly paginationItems = computed<(number | 'dots')[]>(() => {
     // 1. Đăng ký tracking action.
     this.initializeActionTracking();
 
+      // 2. Lắng nghe kết quả workflow.
+  this.initializeWorkflowListeners();
     // 2. Đăng ký listener trước khi dispatch.
     this.initializeTransferListeners();
 
@@ -1460,31 +1482,35 @@ readonly paginationItems = computed<(number | 'dots')[]>(() => {
     }
 
     else if (row.status === 'processing') {
-      actions.push('view');
+  actions.push('view');
 
-      if (
-        isAuthor &&
-        row.reviewer_id != null &&
-        !isReviewer
-      ) {
-        actions.push(
-          hasRequirement ? 'unrequire' : 'require',
-        );
-      }
+  const isStaff =
+    isAdmin ||
+    isEditor 
+   
 
-      if (
-        (isAdmin || isEditor) &&
-        isReviewer
-      ) {
-        actions.push(
-          'edit',
-          'publish',
-          'schedule',
-          'return',
-          'delete',
-        );
-      }
+  // REVIEWER: Admin / Editor / Super Admin
+  if (isStaff && isReviewer) {
+    actions.push(
+      'edit',
+      'publish',
+      'schedule',
+    );
+
+    // Chỉ trả bài nếu reviewer không đồng thời là tác giả
+    if (!isAuthor) {
+      actions.push('return');
     }
+  }
+
+  // AUTHOR: Admin / Editor / Super Admin
+  // Là tác giả nhưng không phải reviewer
+  if (isStaff && isAuthor && !isReviewer) {
+    actions.push(
+      hasRequirement ? 'unrequire' : 'require',
+    );
+  }
+}
 
     else if (row.status === 'scheduled') {
       actions.push('view');

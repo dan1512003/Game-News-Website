@@ -24,6 +24,8 @@ import {
   NewsRole,
   CreateNewsDto,
   UpdateNewsDto,
+  NewsNoteDto,
+  ScheduleNewsDto,
 } from '../../../store/news/models/news.model';
 
 import * as NewsActions from '../../../store/news/news.actions';
@@ -162,37 +164,45 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
     this.thumbnailError = '';
   }
 
-  private handleApiError(error: ApiErrorResponse): void {
+  private handleApiError(
+    error: ApiErrorResponse | string,
+  ): void {
+    const apiError: ApiErrorResponse =
+      typeof error === 'string'
+        ? ({ message: error } as ApiErrorResponse)
+        : error;
+
     console.group(
       '%c[NEWS EDITOR - BACKEND ERROR]',
       'color: #ff5c00; font-weight: bold;',
     );
 
-    console.log('Raw error:', error);
-    console.log('Status code:', getApiErrorStatus(error));
-    console.log('Status name:', getApiErrorStatusName(error));
-    console.log('Message:', getApiErrorMessage(error));
-    console.log('Validation errors:', error.errors ?? []);
-    console.log('Path:', (error as any).path);
-    console.log('Timestamp:', (error as any).timestamp);
+    console.log('Raw error:', apiError);
+    console.log('Status code:', getApiErrorStatus(apiError));
+    console.log('Status name:', getApiErrorStatusName(apiError));
+    console.log('Message:', getApiErrorMessage(apiError));
+    console.log('Validation errors:', apiError.errors ?? []);
+    console.log('Path:', (apiError as any).path);
+    console.log('Timestamp:', (apiError as any).timestamp);
 
     console.groupEnd();
 
     this.clearApiErrors();
 
-    if (isApiForbiddenError(error)) {
+    if (isApiForbiddenError(apiError)) {
       this.forbiddenError = true;
       this.cdr.detectChanges();
       return;
     }
 
-    const status = getApiErrorStatus(error);
-    const errors = error.errors ?? [];
+    const status = getApiErrorStatus(apiError);
+    const errors = apiError.errors ?? [];
 
     if (
       status === 400 &&
       errors.some((item) => {
         const field = String(item.field ?? '').trim().toLowerCase();
+
         return field === 'status' || field === 'statusid';
       })
     ) {
@@ -238,19 +248,19 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
       }
     }
 
-    if (isApiNetworkError(error)) {
-      this.pageError = toApiPageError(error);
+    if (isApiNetworkError(apiError)) {
+      this.pageError = toApiPageError(apiError);
       this.cdr.detectChanges();
       return;
     }
 
-    const pageError = toApiPageError(error);
+    const pageError = toApiPageError(apiError);
 
     this.pageError = {
       ...pageError,
       status: status ?? pageError.status,
-      name: getApiErrorStatusName(error, status ?? undefined),
-      message: getApiErrorMessage(error) || pageError.message,
+      name: getApiErrorStatusName(apiError, status ?? undefined),
+      message: getApiErrorMessage(apiError) || pageError.message,
     };
 
     this.cdr.detectChanges();
@@ -344,6 +354,7 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
     title: '',
     category_id: null,
     author_id: '',
+    author_name: null,
     thumbnail: '',
     published_at: '',
     status: 'draft',
@@ -351,7 +362,6 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
     reviewer_id: null,
     editor_note: '',
     requirement_note: '',
-    author_name: null,
     review_score: null,
   };
 
@@ -430,10 +440,6 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
   // BLOCK IMAGE
   // =====================================================
 
-  /**
-   * Chọn ảnh mới hoặc thay thế ảnh cũ.
-   * Chỉ gán imageFile khi người dùng thực sự chọn file mới.
-   */
   onBlockImageSelected(
     event: Event,
     block: EditorBlock,
@@ -468,30 +474,19 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
       return;
     }
 
-    // Giải phóng preview cũ nếu block đã chọn ảnh trước đó.
     this.releaseBlockImagePreview(block.id);
 
-    // Chỉ ảnh mới được gán vào imageFile.
     block.imageFile = file;
 
     const previewUrl = URL.createObjectURL(file);
 
     this.blockImagePreviewUrls.set(block.id, previewUrl);
-
-    // Lưu preview riêng, không ghi đè URL database trong content.
     block.imagePreview = previewUrl;
 
     this.clearApiErrors();
   }
 
-  /**
-   * Trả về preview ảnh:
-   * 1. Ảnh mới vừa chọn.
-   * 2. Preview có sẵn.
-   * 3. URL ảnh đã lưu trong database.
-   */
   getBlockImagePreview(block: EditorBlock): string {
-    // Ưu tiên ảnh mới được chọn.
     if (block.imageFile instanceof File) {
       const cachedUrl = this.blockImagePreviewUrls.get(block.id);
 
@@ -507,12 +502,10 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
       return url;
     }
 
-    // Nếu có preview hợp lệ.
     if (block.imagePreview) {
       return this.getThumbnailUrl(block.imagePreview);
     }
 
-    // Ảnh đã lưu: URL nằm trong content.
     return this.getThumbnailUrl(block.content);
   }
 
@@ -548,7 +541,10 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
     this.loadUserNameById(this.form.author_id, 'author');
     this.loadUserNameById(this.form.reviewer_id, 'reviewer');
 
-    // Đóng editor khi tạo hoặc cập nhật thành công.
+    // =====================================================
+    // SUCCESS: CREATE / UPDATE / WORKFLOW
+    // =====================================================
+
     this.actions$
       .pipe(
         ofType(
@@ -560,10 +556,21 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
       )
       .subscribe(() => {
         this.clearApiErrors();
+
+        this.showRequirementDialog = false;
+        this.showReturnDialog = false;
+        this.showScheduleDialog = false;
+
+        this.requiredNote = '';
+        this.editorNote = '';
+
         this.closeEditor();
       });
 
-    // Nhận lỗi từ các action thất bại.
+    // =====================================================
+    // FAILURE
+    // =====================================================
+
     this.actions$
       .pipe(
         ofType(
@@ -577,25 +584,10 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
         this.handleApiError(error);
       });
 
-    // Nhận kết quả lưu bài thành công.
-    this.actions$
-      .pipe(
-        ofType(
-          NewsActions.createNewsSuccess,
-          NewsActions.updateNewsSuccess,
-        ),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
-        this.showRequirementDialog = false;
-        this.showReturnDialog = false;
-        this.showScheduleDialog = false;
+    // =====================================================
+    // LOAD USER NAME
+    // =====================================================
 
-        this.requiredNote = '';
-        this.editorNote = '';
-      });
-
-    // Load tên tác giả và reviewer.
     this.actions$
       .pipe(
         ofType(UserActions.loadUserByIdSuccess),
@@ -614,238 +606,242 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
       });
   }
 
- 
+  // =====================================================
+  // INITIALIZE FORM
+  // =====================================================
 
-private initializeForm(): void {
-  const article = this.news;
+  private initializeForm(): void {
+    const article = this.news;
 
-  console.group(
-    '%c[NEWS EDITOR] INITIALIZE FORM',
-    'color: #ff5c00; font-weight: bold;',
-  );
+    console.group(
+      '%c[NEWS EDITOR] INITIALIZE FORM',
+      'color: #ff5c00; font-weight: bold;',
+    );
 
-  console.log('[1] ARTICLE:', article);
-  console.log('[1.1] NEWS ID:', article?.news_id);
-  console.log('[1.2] NEWS STATUS:', article?.status);
+    console.log('[1] ARTICLE:', article);
+    console.log('[1.1] NEWS ID:', article?.news_id);
+    console.log('[1.2] NEWS STATUS:', article?.status);
 
-  // Kiểm tra dữ liệu blocks trực tiếp từ article.
-  console.group('[2] RAW ARTICLE CONTENT BLOCKS');
+    console.group('[2] RAW ARTICLE CONTENT BLOCKS');
 
-  console.log('article.content_blocks:', article?.content_blocks);
-  console.log('Total:', article?.content_blocks?.length);
+    console.log('article.content_blocks:', article?.content_blocks);
+    console.log('Total:', article?.content_blocks?.length);
 
-  console.table(
-    (article?.content_blocks ?? []).map((block: any, index: number) => ({
-      index,
-      block_id: block.block_id,
-      id: block.id,
-      position: block.position,
-      positionType: typeof block.position,
-      type: block.type,
-      content: block.content?.substring(0, 50),
-    })),
-  );
+    console.table(
+      (article?.content_blocks ?? []).map(
+        (block: any, index: number) => ({
+          index,
+          block_id: block.block_id,
+          id: block.id,
+          position: block.position,
+          positionType: typeof block.position,
+          type: block.type,
+          content: block.content?.substring(0, 50),
+        }),
+      ),
+    );
 
-  console.groupEnd();
+    console.groupEnd();
 
-  // Kiểm tra initialBlocks.
-  console.group('[3] INITIAL BLOCKS');
+    console.group('[3] INITIAL BLOCKS');
 
-  console.log('initialBlocks:', this.initialBlocks);
-  console.log('Total:', this.initialBlocks?.length);
+    console.log('initialBlocks:', this.initialBlocks);
+    console.log('Total:', this.initialBlocks?.length);
 
-  console.table(
-    (this.initialBlocks ?? []).map((block: any, originalIndex) => ({
-      originalIndex,
-      block_id: block.block_id,
-      id: block.id,
-      position: block.position,
-      positionType: typeof block.position,
-      type: block.type,
-      content: block.content?.substring(0, 50),
-    })),
-  );
+    console.table(
+      (this.initialBlocks ?? []).map(
+        (block: any, originalIndex: number) => ({
+          originalIndex,
+          block_id: block.block_id,
+          id: block.id,
+          position: block.position,
+          positionType: typeof block.position,
+          type: block.type,
+          content: block.content?.substring(0, 50),
+        }),
+      ),
+    );
 
-  console.groupEnd();
+    console.groupEnd();
 
-  this.form = {
-    news_id: article?.news_id ?? 0,
-    title: article?.title ?? '',
-    category_id: article?.category_id ?? null,
-    author_id: article?.author_id ?? this.currentUser?.id ?? '',
-    author_name: article?.author?.username ?? '',
-    thumbnail: article?.thumbnail ?? '',
-    published_at: this.formatDateForInput(
-      article?.published_at ?? '',
-    ),
-    status: article?.status ?? 'draft',
-    views: Number(article?.views ?? 0),
-    reviewer_id: article?.reviewer_id ?? null,
-    editor_note: article?.editor_note ?? '',
-    requirement_note: article?.requirement_note ?? '',
-    review_score: article?.review_score ?? null,
-  };
+    this.form = {
+      news_id: article?.news_id ?? 0,
+      title: article?.title ?? '',
+      category_id: article?.category_id ?? null,
+      author_id: article?.author_id ?? this.currentUser?.id ?? '',
+      author_name: article?.author?.username ?? '',
+      thumbnail: article?.thumbnail ?? '',
+      published_at: this.formatDateForInput(
+        article?.published_at ?? '',
+      ),
+      status: article?.status ?? 'draft',
+      views: Number(article?.views ?? 0),
+      reviewer_id: article?.reviewer_id ?? null,
+      editor_note: article?.editor_note ?? '',
+      requirement_note: article?.requirement_note ?? '',
+      review_score: article?.review_score ?? null,
+    };
 
-  // Giải phóng preview cũ.
-  for (const blockId of this.blockImagePreviewUrls.keys()) {
-    this.releaseBlockImagePreview(blockId);
-  }
+    // Giải phóng preview cũ.
+    for (const blockId of this.blockImagePreviewUrls.keys()) {
+      this.releaseBlockImagePreview(blockId);
+    }
 
-  console.group('[4] BEFORE SORT');
+    console.group('[4] BEFORE SORT');
 
-  const mappedBeforeSort = (this.initialBlocks ?? []).map(
-    (block: any, originalIndex) => {
-      console.log(`[4.${originalIndex + 1}] BLOCK OBJECT:`, block);
+    const mappedBeforeSort = (this.initialBlocks ?? []).map(
+      (block: any, originalIndex: number) => {
+        console.log(`[4.${originalIndex + 1}] BLOCK OBJECT:`, block);
 
-      return {
-        block,
+        return {
+          block,
+          originalIndex,
+        };
+      },
+    );
+
+    console.table(
+      mappedBeforeSort.map(({ block, originalIndex }) => ({
         originalIndex,
-      };
-    },
-  );
-
-  console.table(
-    mappedBeforeSort.map(({ block, originalIndex }) => ({
-      originalIndex,
-      block_id: block.block_id,
-      id: block.id,
-      position: block.position,
-      numericPosition: Number(block.position),
-      isFinite: Number.isFinite(Number(block.position)),
-      type: block.type,
-    })),
-  );
-
-  console.groupEnd();
-
-  // Giữ nguyên logic sort hiện tại.
-  const sortedBlocks = mappedBeforeSort.sort((a, b) => {
-    const positionA = Number(a.block.position);
-    const positionB = Number(b.block.position);
-
-    const hasPositionA =
-      Number.isFinite(positionA) && positionA > 0;
-
-    const hasPositionB =
-      Number.isFinite(positionB) && positionB > 0;
-
-    console.log('[SORT COMPARISON]', {
-      A: {
-        originalIndex: a.originalIndex,
-        id: a.block.id,
-        block_id: a.block.block_id,
-        position: a.block.position,
-        numericPosition: positionA,
-      },
-      B: {
-        originalIndex: b.originalIndex,
-        id: b.block.id,
-        block_id: b.block.block_id,
-        position: b.block.position,
-        numericPosition: positionB,
-      },
-      hasPositionA,
-      hasPositionB,
-      result:
-        hasPositionA && hasPositionB
-          ? positionA - positionB || a.originalIndex - b.originalIndex
-          : hasPositionA
-            ? -1
-            : hasPositionB
-              ? 1
-              : a.originalIndex - b.originalIndex,
-    });
-
-    if (hasPositionA && hasPositionB) {
-      return (
-        positionA - positionB ||
-        a.originalIndex - b.originalIndex
-      );
-    }
-
-    if (hasPositionA) {
-      return -1;
-    }
-
-    if (hasPositionB) {
-      return 1;
-    }
-
-    return a.originalIndex - b.originalIndex;
-  });
-
-  console.group('[5] AFTER SORT');
-
-  console.table(
-    sortedBlocks.map(({ block, originalIndex }, index) => ({
-      displayIndex: index + 1,
-      originalIndex,
-      block_id: block.block_id,
-      id: block.id,
-      position: block.position,
-      type: block.type,
-      content: block.content?.substring(0, 50),
-    })),
-  );
-
-  console.groupEnd();
-
-  // Giữ nguyên logic map hiện tại.
-  this.blocks = sortedBlocks.map(
-    ({ block, originalIndex }, index) => {
-      const result = {
-        id: block.id ?? index + 1,
+        block_id: block.block_id,
+        id: block.id,
         position: block.position,
+        numericPosition: Number(block.position),
+        isFinite: Number.isFinite(Number(block.position)),
         type: block.type,
-        content: block.content ?? '',
-        imageFile: null,
-        imagePreview: block.imagePreview,
-      };
+      })),
+    );
 
-      console.log('[6] MAP BLOCK:', {
-        originalIndex,
-        sourceBlock: block,
-        mappedBlock: result,
+    console.groupEnd();
+
+    const sortedBlocks = mappedBeforeSort.sort((a, b) => {
+      const positionA = Number(a.block.position);
+      const positionB = Number(b.block.position);
+
+      const hasPositionA =
+        Number.isFinite(positionA) && positionA > 0;
+
+      const hasPositionB =
+        Number.isFinite(positionB) && positionB > 0;
+
+      console.log('[SORT COMPARISON]', {
+        A: {
+          originalIndex: a.originalIndex,
+          id: a.block.id,
+          block_id: a.block.block_id,
+          position: a.block.position,
+          numericPosition: positionA,
+        },
+        B: {
+          originalIndex: b.originalIndex,
+          id: b.block.id,
+          block_id: b.block.block_id,
+          position: b.block.position,
+          numericPosition: positionB,
+        },
+        hasPositionA,
+        hasPositionB,
+        result:
+          hasPositionA && hasPositionB
+            ? positionA - positionB || a.originalIndex - b.originalIndex
+            : hasPositionA
+              ? -1
+              : hasPositionB
+                ? 1
+                : a.originalIndex - b.originalIndex,
       });
 
-      return result;
-    },
-  );
+      if (hasPositionA && hasPositionB) {
+        return (
+          positionA - positionB ||
+          a.originalIndex - b.originalIndex
+        );
+      }
 
-  console.group('[7] FINAL DISPLAY BLOCKS');
+      if (hasPositionA) {
+        return -1;
+      }
 
-  console.log('Final blocks:', this.blocks);
+      if (hasPositionB) {
+        return 1;
+      }
 
-  console.table(
-    this.blocks.map((block, index) => ({
-      displayIndex: index + 1,
-      id: block.id,
-      position: block.position,
-      positionType: typeof block.position,
-      type: block.type,
-      content: block.content?.substring(0, 50),
-    })),
-  );
+      return a.originalIndex - b.originalIndex;
+    });
 
-  console.groupEnd();
+    console.group('[5] AFTER SORT');
 
-  this.nextId =
-    Math.max(999, ...this.blocks.map((block) => block.id)) + 1;
+    console.table(
+      sortedBlocks.map(({ block, originalIndex }, index) => ({
+        displayIndex: index + 1,
+        originalIndex,
+        block_id: block.block_id,
+        id: block.id,
+        position: block.position,
+        type: block.type,
+        content: block.content?.substring(0, 50),
+      })),
+    );
 
-  this.selectedTags = [...(this.initialTagIds ?? [])];
+    console.groupEnd();
 
-  this.review = this.initialReview;
+    this.blocks = sortedBlocks.map(
+      ({ block, originalIndex }, index) => {
+        const result: EditorBlock = {
+          id: block.id ?? index + 1,
+          position: block.position,
+          type: block.type,
+          content: block.content ?? '',
+          imageFile: null,
+          imagePreview: block.imagePreview,
+        };
 
-  this.editorNote = article?.editor_note ?? '';
-  this.requiredNote = article?.requirement_note ?? '';
+        console.log('[6] MAP BLOCK:', {
+          originalIndex,
+          sourceBlock: block,
+          mappedBlock: result,
+        });
 
-  console.log('[8] NEXT ID:', this.nextId);
-  console.log('[9] SELECTED TAGS:', this.selectedTags);
+        return result;
+      },
+    );
 
-  console.groupEnd();
-}
+    console.group('[7] FINAL DISPLAY BLOCKS');
 
+    console.log('Final blocks:', this.blocks);
 
+    console.table(
+      this.blocks.map((block, index) => ({
+        displayIndex: index + 1,
+        id: block.id,
+        position: block.position,
+        positionType: typeof block.position,
+        type: block.type,
+        content: block.content?.substring(0, 50),
+      })),
+    );
+
+    console.groupEnd();
+
+    this.nextId =
+      Math.max(999, ...this.blocks.map((block) => block.id)) + 1;
+
+    this.selectedTags = [...(this.initialTagIds ?? [])];
+
+    this.review = this.initialReview;
+
+    this.editorNote = article?.editor_note ?? '';
+    this.requiredNote = article?.requirement_note ?? '';
+
+    console.log('[8] NEXT ID:', this.nextId);
+    console.log('[9] SELECTED TAGS:', this.selectedTags);
+
+    console.groupEnd();
+  }
+
+  // =====================================================
+  // DESTROY
+  // =====================================================
 
   ngOnDestroy(): void {
     if (typeof document !== 'undefined') {
@@ -993,7 +989,6 @@ private initializeForm(): void {
       return value.substring(0, 10);
     }
 
-    // Đã sửa regex ngày/tháng/năm.
     const match = value.match(
       /^(\d{2})[/-](\d{2})[/-](\d{4})$/,
     );
@@ -1274,7 +1269,6 @@ private initializeForm(): void {
 
     this.clearApiErrors();
 
-    // Giải phóng object URL nếu block có ảnh mới.
     this.releaseBlockImagePreview(id);
 
     this.blocks = this.blocks.filter(
@@ -1306,13 +1300,23 @@ private initializeForm(): void {
   }
 
   // =====================================================
-  // SAVE ARTICLE
+  // SAVE ARTICLE - CONTENT ONLY
   // =====================================================
 
-  saveArticle(status?: string): void {
+  saveArticle(): void {
     this.clearApiErrors();
 
+    if (this.viewOnly) {
+      return;
+    }
+
     const title = this.form.title.trim();
+
+    if (!title) {
+      this.tab = 'basic';
+      return;
+    }
+
     const rawCategoryId = this.form.category_id;
 
     const categoryId =
@@ -1330,24 +1334,9 @@ private initializeForm(): void {
       return;
     }
 
-    const allowedStatuses = [
-      'draft',
-      'submitted',
-      'processing',
-      'returned',
-      'scheduled',
-      'published',
-    ] as const;
-
-    type AllowedStatus = (typeof allowedStatuses)[number];
-
-    const requestedStatus = status ?? this.form.status;
-
-    const newsStatus: AllowedStatus = allowedStatuses.includes(
-      requestedStatus as AllowedStatus,
-    )
-      ? (requestedStatus as AllowedStatus)
-      : 'draft';
+    // =====================================================
+    // SLUG
+    // =====================================================
 
     const slug = title
       .normalize('NFD')
@@ -1359,7 +1348,10 @@ private initializeForm(): void {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '');
 
+    // =====================================================
     // CONTENT BLOCKS
+    // =====================================================
+
     const contentBlocks: import(
       '../../../shared/models/common/common'
     ).NewsContentBlockInput[] = this.blocks.map(
@@ -1370,9 +1362,10 @@ private initializeForm(): void {
       }),
     );
 
+    // =====================================================
     // BLOCK IMAGES
-    // Chỉ lấy những block có File mới được chọn.
-    // Ảnh cũ từ database không có imageFile nên không upload lại.
+    // =====================================================
+
     const blockImages = this.blocks
       .map((block, index) => ({
         position: index + 1,
@@ -1383,81 +1376,55 @@ private initializeForm(): void {
           item.file instanceof File,
       );
 
+    // =====================================================
+    // TAG IDS
+    // =====================================================
+
     const tagIds: number[] = this.selectedTags
       .map((id) => Number(id))
       .filter(
         (id) => Number.isInteger(id) && id > 0,
       );
 
+    // =====================================================
+    // THUMBNAIL
+    // =====================================================
+
     const thumbnail = this.form.thumbnail.trim() || null;
 
-    const reviewerId =
-      this.form.reviewer_id == null ||
-      String(this.form.reviewer_id).trim() === ''
-        ? null
-        : String(this.form.reviewer_id).trim();
-
-    const parsedViews = Number(this.form.views ?? 0);
-
-    const views =
-      Number.isInteger(parsedViews) && parsedViews >= 0
-        ? parsedViews
-        : 0;
-
-    const publishedAt = this.form.published_at
-      ? new Date(this.form.published_at).toISOString()
-      : null;
-
-    const scheduledAt =
-      newsStatus === 'scheduled' ? publishedAt : null;
-
-    const editorNote = this.form.editor_note.trim() || null;
-
-    const requirementNote =
-      this.form.requirement_note.trim() || null;
-
-    const reviewScore =
-      this.form.review_score == null ||
-      String(this.form.review_score).trim() === ''
-        ? null
-        : Number(this.form.review_score);
-
     const newsId = String(this.form.news_id ?? '').trim();
-
-    const commonFields = {
-      title,
-      slug,
-      categoryId,
-      thumbnail,
-      status: newsStatus,
-      tagIds,
-      contentBlocks,
-      reviewScore,
-    };
 
     console.group(
       '%c[NEWS EDITOR] SAVE ARTICLE',
       'color: #ff5c00; font-weight: bold;',
     );
 
+    console.log('News ID:', newsId);
+    console.log('Title:', title);
+    console.log('Category ID:', categoryId);
+    console.log('Tag IDs:', tagIds);
     console.log('Content blocks:', contentBlocks);
     console.log('New block images:', blockImages);
+    console.log('Thumbnail:', thumbnail);
+
     console.log(
-      'Old images are preserved in content and are not uploaded again.',
+      'Only content fields are sent. Workflow fields are excluded.',
     );
 
     console.groupEnd();
 
+    // =====================================================
     // UPDATE
+    // =====================================================
+
     if (newsId !== '' && newsId !== '0') {
       const dto: UpdateNewsDto = {
-        ...commonFields,
-        reviewerId,
-        views,
-        publishedAt,
-        scheduledAt,
-        editorNote,
-        requirementNote,
+        title,
+        slug,
+        categoryId,
+        thumbnail,
+        tagIds,
+        contentBlocks,
       };
 
       this.store.dispatch(
@@ -1472,15 +1439,18 @@ private initializeForm(): void {
       return;
     }
 
+    // =====================================================
     // CREATE
+    // =====================================================
+
     const dto: CreateNewsDto = {
-      ...commonFields,
-      reviewerId,
-      views,
-      publishedAt,
-      scheduledAt,
-      editorNote,
-      requirementNote,
+      title,
+      slug,
+      categoryId,
+      thumbnail,
+      status: 'draft',
+      tagIds,
+      contentBlocks,
     };
 
     this.store.dispatch(
@@ -1505,67 +1475,156 @@ private initializeForm(): void {
   // =====================================================
 
   handleAction(action: NewsAction): void {
+    if (action === 'edit') {
+      this.viewOnly = false;
+      return;
+    }
+
+    const newsId = String(this.form.news_id ?? '').trim();
+
+    // Chưa có ID thì chỉ được lưu hoặc tạo bài viết.
+    if (
+      (!newsId || newsId === '0') &&
+      action !== 'draft' &&
+      action !== 'save'
+    ) {
+      return;
+    }
+
     switch (action) {
-      case 'edit':
-        this.viewOnly = false;
-        break;
+      // =====================================================
+      // SAVE CONTENT
+      // =====================================================
 
       case 'draft':
-        this.saveArticle('draft');
-        break;
-
-      case 'save':
-        this.saveArticle(this.form.status);
-        break;
-
-      case 'submit':
-        this.saveArticle('submitted');
-        break;
-
-      case 'publish':
-        if (this.currentUser) {
-          this.form.reviewer_id = this.currentUser.id;
-        }
-
-        this.saveArticle('published');
-        break;
-
-      case 'unpublish':
-        if (this.currentUser) {
-          this.form.reviewer_id = this.currentUser.id;
-        }
-
-        this.saveArticle('processing');
-        break;
-
-      case 'unschedule':
-      case 'apply':
-        if (this.currentUser) {
-          this.form.reviewer_id = this.currentUser.id;
-        }
-
-        this.saveArticle('processing');
-        break;
-
-      case 'return':
-        this.showReturnDialog = true;
-        break;
-
-      case 'required':
-        this.showRequirementDialog = true;
-        break;
-
-      case 'unrequired':
-        this.form.requirement_note = '';
-        this.requiredNote = '';
+      case 'save': {
         this.saveArticle();
         break;
+      }
+
+      // =====================================================
+      // SUBMIT
+      // =====================================================
+
+      case 'submit': {
+        this.store.dispatch(
+          NewsActions.submitNews({
+            id: newsId,
+          }),
+        );
+
+        break;
+      }
+
+      // =====================================================
+      // UNSUBMIT
+      // =====================================================
+
+      case 'unsubmitted': {
+        this.store.dispatch(
+          NewsActions.unsubmitNews({
+            id: newsId,
+          }),
+        );
+
+        break;
+      }
+
+      // =====================================================
+      // APPLY
+      // =====================================================
+
+      case 'apply': {
+        this.store.dispatch(
+          NewsActions.applyNews({
+            id: newsId,
+          }),
+        );
+
+        break;
+      }
+
+      // =====================================================
+      // PUBLISH
+      // =====================================================
+
+      case 'publish': {
+        this.store.dispatch(
+          NewsActions.publishNews({
+            id: newsId,
+          }),
+        );
+
+        break;
+      }
+
+      // =====================================================
+      // UNPUBLISH
+      // =====================================================
+
+      case 'unpublish': {
+        this.store.dispatch(
+          NewsActions.unpublishNews({
+            id: newsId,
+          }),
+        );
+
+        break;
+      }
+
+      // =====================================================
+      // UNSCHEDULE
+      // =====================================================
+
+      case 'unschedule': {
+        this.store.dispatch(
+          NewsActions.unscheduleNews({
+            id: newsId,
+          }),
+        );
+
+        break;
+      }
+
+      // =====================================================
+      // RETURN TO AUTHOR
+      // =====================================================
+
+      case 'return': {
+        this.editorNote = this.form.editor_note ?? '';
+        this.showReturnDialog = true;
+        break;
+      }
+
+      // =====================================================
+      // REQUIRE EDIT
+      // =====================================================
+
+      case 'required': {
+        this.requiredNote = this.form.requirement_note ?? '';
+        this.showRequirementDialog = true;
+        break;
+      }
+
+      // =====================================================
+      // UNREQUIRE
+      // =====================================================
+
+      case 'unrequired': {
+        this.store.dispatch(
+          NewsActions.unrequireNewsEdit({
+            id: newsId,
+          }),
+        );
+
+        break;
+      }
+
+      // =====================================================
+      // SCHEDULE
+      // =====================================================
 
       case 'schedule': {
-        if (this.currentUser) {
-          this.form.reviewer_id = this.currentUser.id;
-        }
-
         this.showScheduleDialog = true;
 
         if (!this.scheduleDate) {
@@ -1582,42 +1641,94 @@ private initializeForm(): void {
 
         break;
       }
-
-      case 'unsubmitted':
-        this.saveArticle('draft');
-        break;
     }
   }
+
+  // =====================================================
+  // REQUIRE EDIT
+  // =====================================================
 
   confirmRequire(): void {
+    const newsId = String(this.form.news_id ?? '').trim();
     const note = this.requiredNote.trim();
 
-    if (!note) {
+    if (!newsId || newsId === '0' || !note) {
       return;
     }
 
-    this.form.requirement_note = note;
+    const dto: NewsNoteDto = {
+      note,
+    };
 
-    this.saveArticle('returned');
+    this.store.dispatch(
+      NewsActions.requireNewsEdit({
+        id: newsId,
+        dto,
+      }),
+    );
   }
+
+  // =====================================================
+  // RETURN TO AUTHOR
+  // =====================================================
 
   confirmReturn(): void {
+    const newsId = String(this.form.news_id ?? '').trim();
     const note = this.editorNote.trim();
 
-    this.form.editor_note = note;
-
-    this.saveArticle('returned');
-  }
-
-  confirmSchedule(): void {
-    if (!this.scheduleDate || !this.scheduleTime) {
+    if (!newsId || newsId === '0' || !note) {
       return;
     }
 
-    this.form.published_at =
-      `${this.scheduleDate}T${this.scheduleTime}:00`;
+    const dto: NewsNoteDto = {
+      note,
+    };
 
-    this.saveArticle('scheduled');
+    this.store.dispatch(
+      NewsActions.returnNewsToAuthor({
+        id: newsId,
+        dto,
+      }),
+    );
+  }
+
+  // =====================================================
+  // SCHEDULE
+  // =====================================================
+
+  confirmSchedule(): void {
+    const newsId = String(this.form.news_id ?? '').trim();
+
+    if (
+      !newsId ||
+      newsId === '0' ||
+      !this.scheduleDate ||
+      !this.scheduleTime
+    ) {
+      return;
+    }
+
+    const scheduledDate = new Date(
+      `${this.scheduleDate}T${this.scheduleTime}:00`,
+    );
+
+    if (
+      Number.isNaN(scheduledDate.getTime()) ||
+      scheduledDate.getTime() <= Date.now()
+    ) {
+      return;
+    }
+
+    const dto: ScheduleNewsDto = {
+      scheduledAt: scheduledDate.toISOString(),
+    };
+
+    this.store.dispatch(
+      NewsActions.scheduleNews({
+        id: newsId,
+        dto,
+      }),
+    );
   }
 
   // =====================================================

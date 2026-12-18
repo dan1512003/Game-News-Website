@@ -2,6 +2,7 @@
 import {
   Component,
   OnInit,
+  HostListener,
   computed,
   inject,
   signal,
@@ -48,7 +49,6 @@ import {
   selectNewsPublicError,
   selectPublicListingLoading,
   selectPublicNewsItems,
-  selectPublicListingPagination,
   selectTrendingNews,
   selectTrendingNewsLoading,
 } from '../../../../store/news-public/store/news-public.selectors';
@@ -97,11 +97,19 @@ const HOME_SSR_DATA_KEY = makeStateKey<HomeTransferData | null>(
 })
 export class Home implements OnInit {
   private readonly store = inject(Store<AppState>);
+
   private readonly actions$ = inject(Actions);
+
   private readonly destroyRef = inject(DestroyRef);
+
   private readonly platformId = inject(PLATFORM_ID);
+
   private readonly transferState = inject(TransferState);
-private readonly request = inject(REQUEST, { optional: true });
+
+  private readonly request = inject(REQUEST, {
+    optional: true,
+  });
+
   // ============================================================
   // PLATFORM
   // ============================================================
@@ -129,9 +137,11 @@ private readonly request = inject(REQUEST, { optional: true });
     'trending',
   ]);
 
-  private listingTransferResult: ListingTransferResult | null = null;
+  private listingTransferResult: ListingTransferResult | null =
+    null;
 
-  private trendingTransferResult: TrendingTransferResult | null = null;
+  private trendingTransferResult: TrendingTransferResult | null =
+    null;
 
   private transferSaved = false;
 
@@ -165,7 +175,9 @@ private readonly request = inject(REQUEST, { optional: true });
   private markRequestCompleted(name: string): void {
     this.completedRequests.update(current => {
       const next = new Set(current);
+
       next.add(name);
+
       return next;
     });
 
@@ -183,9 +195,11 @@ private readonly request = inject(REQUEST, { optional: true });
     ]);
 
     this.listingTransferResult = null;
+
     this.trendingTransferResult = null;
 
     this.transferSaved = false;
+
     this.ssrReady.set(false);
   }
 
@@ -201,10 +215,6 @@ private readonly request = inject(REQUEST, { optional: true });
     selectTrendingNews,
   );
 
-  readonly listingPagination = this.store.selectSignal(
-    selectPublicListingPagination,
-  );
-
   readonly listingLoading = this.store.selectSignal(
     selectPublicListingLoading,
   );
@@ -218,22 +228,82 @@ private readonly request = inject(REQUEST, { optional: true });
   );
 
   // ============================================================
-  // PAGE DATA
+  // FEATURED NEWS
   // ============================================================
 
-heroArticle = computed(() => this.trending()[0] ?? null);
+  // Bài viết thứ nhất trong newsItems.
 
-secondaryFeatured = computed(() =>
-  this.trending().slice(1, 3)
-);
+  readonly heroArticle = computed(() => {
+    return this.newsItems()[0] ?? null;
+  });
 
-  readonly news = computed(
-    () => this.newsItems(),
-  );
+  // Bài viết thứ hai và thứ ba trong newsItems.
+
+  readonly secondaryFeatured = computed(() => {
+    return this.newsItems().slice(1, 3);
+  });
+
+  // ============================================================
+  // LATEST NEWS
+  // ============================================================
+
+  // Mỗi trang hiển thị 1 bài viết.
 
   readonly PER_PAGE = 1;
 
-  page = 1;
+  // Dùng signal để computed tự động cập nhật
+  // khi người dùng chuyển trang.
+
+  readonly page = signal(1);
+
+  // Tổng số bài Tin Mới Nhất.
+  // Không tính 3 bài Featured đầu tiên.
+
+  get total(): number {
+    return Math.max(
+      0,
+      this.newsItems().length - 3,
+    );
+  }
+
+  // Tổng số trang Tin Mới Nhất.
+
+  get totalPages(): number {
+    return Math.ceil(
+      this.total / this.PER_PAGE,
+    );
+  }
+
+  // Trang hiện tại.
+
+  get currentPage(): number {
+    if (this.totalPages <= 0) {
+      return 1;
+    }
+
+    return Math.min(
+      Math.max(1, this.page()),
+      this.totalPages,
+    );
+  }
+
+  // Danh sách Tin Mới Nhất.
+  //
+  // newsItems[0] = Featured chính
+  // newsItems[1] = Featured phụ 1
+  // newsItems[2] = Featured phụ 2
+  // newsItems[3] = Latest trang 1
+  // newsItems[4] = Latest trang 2
+  // newsItems[5] = Latest trang 3
+
+  readonly news = computed(() => {
+    const start =
+      3 + (this.currentPage - 1) * this.PER_PAGE;
+
+    const end = start + this.PER_PAGE;
+
+    return this.newsItems().slice(start, end);
+  });
 
   // ============================================================
   // ACTION SUBSCRIPTIONS
@@ -306,6 +376,7 @@ secondaryFeatured = computed(() =>
 
     if (this.isServer) {
       this.initializeServer();
+
       return;
     }
 
@@ -387,6 +458,10 @@ secondaryFeatured = computed(() =>
     );
 
     this.ssrReady.set(true);
+
+    // Đồng bộ trang từ URL sau khi khôi phục SSR.
+
+    this.page.set(this.getInitialPage());
   }
 
   // ============================================================
@@ -419,43 +494,59 @@ secondaryFeatured = computed(() =>
   }
 
   // ============================================================
-  // INITIAL DATA
+  // INITIAL PAGE
   // ============================================================
-private getInitialPage(): number {
-  let pageParam: string | null = null;
 
-  if (this.isBrowser) {
-    const url = new URL(window.location.href);
-    pageParam = url.searchParams.get('page');
-  } else if (this.isServer && this.request?.url) {
-    const url = new URL(this.request.url, 'http://localhost');
-    pageParam = url.searchParams.get('page');
+  private getInitialPage(): number {
+    let pageParam: string | null = null;
+
+    if (this.isBrowser) {
+      const url = new URL(window.location.href);
+
+      pageParam = url.searchParams.get('page');
+    } else if (this.isServer && this.request?.url) {
+      const url = new URL(
+        this.request.url,
+        'http://localhost',
+      );
+
+      pageParam = url.searchParams.get('page');
+    }
+
+    const page = Number(pageParam);
+
+    return Number.isSafeInteger(page) && page > 0
+      ? page
+      : 1;
   }
 
-  const page = Number(pageParam);
-
-  return Number.isSafeInteger(page) && page > 0
-    ? page
-    : 1;
-}
-private loadInitialData(): void {
-  this.page = this.getInitialPage();
-
-  this.loadPage(this.page);
-
-  this.store.dispatch(
-    loadTrendingNews({ limit: 5 }),
-  );
-}
   // ============================================================
-  // LOAD PAGE
+  // INITIAL DATA
   // ============================================================
 
-  private loadPage(page: number): void {
-    this.page = page;
+  private loadInitialData(): void {
+    // Lấy trang hiện tại từ URL.
 
+    this.page.set(this.getInitialPage());
+
+    // Chỉ gọi Listing một lần để lấy toàn bộ bài viết.
+
+    this.loadPage();
+
+    // Trending vẫn là dữ liệu riêng.
+
+    this.store.dispatch(
+      loadTrendingNews({ limit: 5 }),
+    );
+  }
+
+  // ============================================================
+  // LOAD LISTING
+  // ============================================================
+
+  private loadPage(): void {
     const query: PublicNewsQuery = {
-      page,
+      page: 1,
       limit: this.PER_PAGE,
     };
 
@@ -476,20 +567,9 @@ private loadInitialData(): void {
   // PAGINATION
   // ============================================================
 
-  get total(): number {
-    return this.listingPagination()?.total ?? 0;
-  }
-
-  get totalPages(): number {
-    return this.listingPagination()?.totalPages ?? 0;
-  }
-
-  get currentPage(): number {
-    return this.listingPagination()?.page ?? this.page;
-  }
-
   get paginationItems(): (number | 'dots')[] {
-    const total = this.totalPages;
+    const total = this.total;
+
     const current = this.currentPage;
 
     if (total <= 0) {
@@ -504,7 +584,15 @@ private loadInitialData(): void {
     }
 
     if (current <= 3) {
-      return [1, 2, 3, 4, 'dots', total - 1, total];
+      return [
+        1,
+        2,
+        3,
+        4,
+        'dots',
+        total - 1,
+        total,
+      ];
     }
 
     if (current >= total - 2) {
@@ -535,36 +623,65 @@ private loadInitialData(): void {
   // PAGINATION ACTIONS
   // ============================================================
 
- goTo(page: number): void {
-  if (
-    !this.isBrowser ||
-    !Number.isInteger(page) ||
-    page < 1 ||
-    page > this.totalPages ||
-    page === this.currentPage ||
-    this.listingLoading()
-  ) {
-    return;
+  goTo(page: number): void {
+    if (
+      !this.isBrowser ||
+      !Number.isInteger(page) ||
+      page < 1 ||
+      page > this.totalPages ||
+      page === this.currentPage
+    ) {
+      return;
+    }
+
+    // Cập nhật signal để computed news tự chạy lại.
+
+    this.page.set(page);
+
+    // Cập nhật URL nhưng không reload trang.
+
+    const url = new URL(window.location.href);
+
+    url.searchParams.set('page', String(page));
+
+    window.history.pushState(
+      {},
+      '',
+      url.toString(),
+    );
   }
 
-  const url = new URL(window.location.href);
-
-  url.searchParams.set('page', String(page));
-
-  window.location.assign(url.toString());
-}
-
-previousPage(): void {
-  if (this.currentPage > 1) {
-    this.goTo(this.currentPage - 1);
+  previousPage(): void {
+    if (this.currentPage > 1) {
+      this.goTo(this.currentPage - 1);
+    }
   }
-}
 
-nextPage(): void {
-  if (this.currentPage < this.totalPages) {
-    this.goTo(this.currentPage + 1);
+  nextPage(): void {
+    if (this.currentPage < this.totalPages) {
+      this.goTo(this.currentPage + 1);
+    }
   }
-}
+
+  // ============================================================
+  // BROWSER BACK / FORWARD
+  // ============================================================
+
+  @HostListener('window:popstate')
+  onPopState(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+
+    const page = this.getInitialPage();
+
+    const validPage = Math.min(
+      Math.max(1, page),
+      Math.max(1, this.totalPages),
+    );
+
+    this.page.set(validPage);
+  }
 
   // ============================================================
   // CATEGORY / AUTHOR

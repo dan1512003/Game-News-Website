@@ -292,16 +292,20 @@
   }
 }
 
-          <!-- PROCESSING -->
-        @if (news.status === 'processing') {
-  <!-- REVIEWER: Admin / Editor / Super Admin, không phải tác giả -->
+     
+<!-- PROCESSING -->
+@if (news.status === 'processing') {
+
+  <!-- REVIEWER: Admin / Editor / Super Admin -->
   @if (
-    (currentUser?.role === 'admin' ||
+    (
+      currentUser?.role === 'admin' ||
       currentUser?.role === 'super_admin' ||
-      currentUser?.role === 'editor') &&
-    sameId(news.reviewer_id, currentUser?.id) &&
-    !sameId(news.author_id, currentUser?.id)
+      currentUser?.role === 'editor'
+    ) &&
+    sameId(news.reviewer_id, currentUser?.id)
   ) {
+
     @if (!viewOnly) {
       <button type="button" (click)="handleAction('save')">
         Lưu bài
@@ -312,9 +316,12 @@
       </button>
     }
 
-    <button type="button" (click)="handleAction('return')">
-      Trả về
-    </button>
+    <!-- Chỉ trả về khi reviewer không phải tác giả -->
+    @if (!sameId(news.author_id, currentUser?.id)) {
+      <button type="button" (click)="handleAction('return')">
+        Trả về
+      </button>
+    }
 
     <button type="button" (click)="handleAction('schedule')">
       Lên lịch
@@ -325,16 +332,17 @@
     </button>
   }
 
-  <!-- AUTHOR: Author hoặc Admin / Editor / Super Admin -->
+  <!-- AUTHOR: Admin / Editor / Super Admin là tác giả nhưng không phải reviewer -->
   @if (
     sameId(news.author_id, currentUser?.id) &&
     (
-      currentUser?.role === 'author' ||
       currentUser?.role === 'admin' ||
       currentUser?.role === 'super_admin' ||
       currentUser?.role === 'editor'
-    )
+    ) &&
+    !sameId(news.reviewer_id, currentUser?.id)
   ) {
+
     @if (news.requirement_note?.trim()) {
       <button type="button" (click)="handleAction('unrequired')">
         Hủy yêu cầu
@@ -344,7 +352,7 @@
         Yêu cầu
       </button>
     }
-  
+
   }
 }
 
