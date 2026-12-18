@@ -1,13 +1,22 @@
+
 import {
   ApplicationConfig,
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
+  inject,
 } from '@angular/core';
 
 import { provideRouter } from '@angular/router';
-import { provideClientHydration, withEventReplay } from '@angular/platform-browser';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import {
+  provideClientHydration,
+  withEventReplay,
+} from '@angular/platform-browser';
+
+import {
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
 
 import { provideStore } from '@ngrx/store';
 import { provideEffects } from '@ngrx/effects';
@@ -38,15 +47,21 @@ import { TagEffects } from './store/tag/tag.effects';
 import { commentReducer } from './store/comment/comment.reducer';
 import { CommentEffects } from './store/comment/comment.effects';
 
-// Interceptors and initializers
-// import { authInterceptor } from './core/interceptors/auth.interceptor';
-import { authInitializer } from './core/initializers/auth.initializer';
+// Public News
 import { NewsPublicEffects } from './store/news-public/store/news-public.effects';
-import { CommentsPublicEffects } from './store/comments-public/store/comments-public.effects';
 import { newsPublicReducer } from './store/news-public/store/news-public.reducer';
+
+// Public Comments
+import { CommentsPublicEffects } from './store/comments-public/store/comments-public.effects';
 import { commentsPublicReducer } from './store/comments-public/store/comments-public.reducer';
+
+// Notifications
 import { notificationReducer } from './store/notifications/store/notification.reducer';
 import { NotificationEffects } from './store/notifications/store/notification.effects';
+
+// Initializers
+import { authInitializer } from './core/initializers/auth.initializer';
+import { ThemeService } from './core/services/theme.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -61,11 +76,7 @@ export const appConfig: ApplicationConfig = {
     provideClientHydration(withEventReplay()),
 
     // HTTP
-    provideHttpClient(
-      // withInterceptors([
-      //   authInterceptor,
-      // ]),
-    ),
+    provideHttpClient(),
 
     // NgRx Store
     provideStore({
@@ -75,9 +86,9 @@ export const appConfig: ApplicationConfig = {
       category: categoryReducer,
       tag: tagReducer,
       comment: commentReducer,
-        newsPublic: newsPublicReducer,
-  commentsPublic: commentsPublicReducer,
-   notifications: notificationReducer,
+      newsPublic: newsPublicReducer,
+      commentsPublic: commentsPublicReducer,
+      notifications: notificationReducer,
     }),
 
     // NgRx Effects
@@ -88,10 +99,15 @@ export const appConfig: ApplicationConfig = {
       CategoryEffects,
       TagEffects,
       CommentEffects,
-        NewsPublicEffects,
-  CommentsPublicEffects,
-    NotificationEffects,
+      NewsPublicEffects,
+      CommentsPublicEffects,
+      NotificationEffects,
     ]),
+
+    // Theme initializer
+    provideAppInitializer(() => {
+      inject(ThemeService);
+    }),
 
     // Auth initializer
     provideAppInitializer(authInitializer),

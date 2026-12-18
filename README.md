@@ -1,1 +1,1 @@
-Đồ án đại học fulstack angular-nestjs-postgres
+Đồ án đại học fullstack angular-nestjs-postgres

@@ -1,24 +1,27 @@
+
 :host {
   display: block;
 
   --orange: #ff5c00;
   --orange-dark: #e05200;
 
-  --bg: #080808;
-  --bg-light: #111111;
+  --bg: var(--app-bg, #080808);
+  --bg-light: var(--app-bg-secondary, #0d0d0d);
+  --surface: var(--app-surface, #111111);
 
-  --border: #242424;
+  --border: var(--app-border, #3a3a3a);
 
-  --text: #f0ede8;
-  --muted: #6b6560;
+  --text: var(--app-text, #f0ede8);
+  --muted: var(--app-text-muted, #6b6560);
 
   --font-display: "Arial Black", sans-serif;
   --font-body: Arial, sans-serif;
   --font-mono: "Courier New", monospace;
 }
 
-
-
+/* =========================================================
+   BREAKING TICKER
+========================================================= */
 
 .breaking-ticker {
   height: 36px;
@@ -29,7 +32,7 @@
   overflow: hidden;
 
   background: var(--orange);
-  color: white;
+  color: #ffffff;
 }
 
 .breaking-label {
@@ -37,7 +40,7 @@
 
   padding: 6px 16px;
 
-  background: white;
+  background: #ffffff;
   color: var(--orange);
 
   font-family: var(--font-display);
@@ -51,9 +54,7 @@
 
 .breaking-content {
   position: relative;
-
   flex: 1;
-
   overflow: hidden;
 }
 
@@ -62,7 +63,6 @@
   align-items: center;
 
   gap: 64px;
-
   width: max-content;
 
   white-space: nowrap;
@@ -88,7 +88,6 @@
 }
 
 @keyframes ticker {
-
   0% {
     transform: translateX(0);
   }
@@ -96,10 +95,11 @@
   100% {
     transform: translateX(-50%);
   }
-
 }
 
-
+/* =========================================================
+   HEADER
+========================================================= */
 
 .header {
   position: sticky;
@@ -107,7 +107,7 @@
 
   z-index: 50;
 
-  background: rgba(8, 8, 8, 0.95);
+  background: var(--app-header-bg, var(--bg));
 
   border-bottom: 1px solid var(--border);
 
@@ -125,18 +125,21 @@
   padding: 0 16px;
 }
 
-
+/* =========================================================
+   HEADER TOP
+========================================================= */
 
 .header-top {
-  height: 64px;
+  min-height: 64px;
 
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-
-
+/* =========================================================
+   LOGO
+========================================================= */
 
 .logo {
   display: flex;
@@ -158,6 +161,7 @@
   justify-content: center;
 
   background: var(--orange);
+  flex-shrink: 0;
 }
 
 .logo-text {
@@ -167,13 +171,17 @@
   font-weight: 900;
 
   letter-spacing: -0.02em;
+
+  color: var(--text);
 }
 
 .logo-text span {
   color: var(--orange);
 }
 
-
+/* =========================================================
+   HEADER ACTIONS
+========================================================= */
 
 .header-actions {
   display: flex;
@@ -182,7 +190,9 @@
   gap: 12px;
 }
 
-
+/* =========================================================
+   DESKTOP SEARCH
+========================================================= */
 
 .search-box {
   width: 220px;
@@ -195,10 +205,17 @@
   padding: 6px 12px;
 
   border: 1px solid var(--border);
+  border-radius: 3px;
 
   background: var(--bg-light);
 
   color: var(--muted);
+
+  transition: border-color 0.2s ease;
+}
+
+.search-box:focus-within {
+  border-color: var(--orange);
 }
 
 .search-box input {
@@ -219,8 +236,13 @@
   color: var(--muted);
 }
 
+.search-box svg {
+  flex-shrink: 0;
+}
 
-
+/* =========================================================
+   MOBILE SEARCH
+========================================================= */
 
 .mobile-search-box {
   width: 100%;
@@ -233,12 +255,19 @@
   padding: 6px 12px;
 
   border: 1px solid var(--border);
+  border-radius: 3px;
 
   background: var(--bg-light);
 
   color: var(--muted);
 
   margin-bottom: 8px;
+
+  transition: border-color 0.2s ease;
+}
+
+.mobile-search-box:focus-within {
+  border-color: var(--orange);
 }
 
 .mobile-search-box input {
@@ -259,13 +288,17 @@
   color: var(--muted);
 }
 
+.mobile-search-box svg {
+  flex-shrink: 0;
+}
 
-
+/* =========================================================
+   LOGIN / REGISTER
+========================================================= */
 
 .login-button,
 .register-button {
   text-decoration: none;
-
   transition: 0.2s;
 }
 
@@ -278,21 +311,19 @@
   padding: 6px 12px;
 
   border: 1px solid var(--border);
+  border-radius: 3px;
 
   color: var(--muted);
 
   font-family: var(--font-mono);
-
   font-size: 10px;
 
   text-transform: uppercase;
-
   letter-spacing: 0.1em;
 }
 
 .login-button:hover {
   color: var(--text);
-
   border-color: rgba(255, 92, 0, 0.5);
 }
 
@@ -303,24 +334,25 @@
   padding: 7px 16px;
 
   background: var(--orange);
-
-  color: white;
+  color: #ffffff;
 
   font-family: var(--font-display);
-
   font-size: 13px;
   font-weight: 700;
 
   text-transform: uppercase;
-
   letter-spacing: 0.1em;
+
+  border-radius: 3px;
 }
 
 .register-button:hover {
   background: var(--orange-dark);
 }
 
-
+/* =========================================================
+   USER PROFILE
+========================================================= */
 
 .user-profile-button {
   display: flex;
@@ -331,22 +363,23 @@
   padding: 4px 8px 4px 5px;
 
   border: 1px solid var(--border);
+  border-radius: 4px;
 
-  background: #101010;
+  background: var(--bg-light);
 
   color: var(--text);
 
+  text-decoration: none;
   cursor: pointer;
 
   transition:
-    border-color 0.2s,
-    background 0.2s;
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 }
 
 .user-profile-button:hover {
   border-color: rgba(255, 92, 0, 0.5);
-
-  background: #151515;
+  background: var(--surface);
 }
 
 .user-avatar {
@@ -361,10 +394,9 @@
 
   border-radius: 50%;
 
-  color: white;
+  color: #ffffff;
 
   font-family: var(--font-display);
-
   font-size: 14px;
   font-weight: 900;
 
@@ -386,59 +418,133 @@
   max-width: 120px;
 
   overflow: hidden;
-
   text-overflow: ellipsis;
-
   white-space: nowrap;
 
   color: var(--text);
 
   font-family: var(--font-body);
-
   font-size: 12px;
   font-weight: 700;
 }
 
-.user-role {
-  color: var(--muted);
-
-  font-family: var(--font-mono);
-
-  font-size: 8px;
-
-  text-transform: uppercase;
-
-  letter-spacing: 0.08em;
-}
-
-
+/* =========================================================
+   ADMIN BUTTON
+========================================================= */
 
 .admin-button {
   display: flex;
   align-items: center;
   justify-content: center;
 
+  width: 34px;
+  height: 34px;
+
   padding: 7px 10px;
 
-  border: 1px solid #1a1a1a;
+  border: 1px solid var(--border);
+  border-radius: 4px;
 
-  background: transparent;
+  background: var(--bg-light);
 
-  color: #3a3530;
+  color: var(--muted);
+
+  text-decoration: none;
+  cursor: pointer;
+
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.admin-button:hover {
+  color: var(--orange);
+
+  border-color: rgba(255, 92, 0, 0.5);
+
+  background: var(--surface);
+}
+
+.admin-button svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   THEME TOGGLE
+========================================================= */
+
+.theme-toggle-button {
+  width: 34px;
+  height: 34px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  border: 1px solid var(--border);
+  border-radius: 4px;
+
+  background: var(--bg-light);
+
+  color: var(--muted);
+
+  cursor: pointer;
+
+  transition:
+    color 0.2s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.theme-toggle-button:hover {
+  color: var(--orange);
+  border-color: var(--orange);
+  background: var(--surface);
+}
+
+.theme-toggle-button svg {
+  display: block;
+}
+
+/* =========================================================
+   MOBILE MENU BUTTON
+========================================================= */
+
+.mobile-menu-button {
+  display: none;
+
+  align-items: center;
+  justify-content: center;
+
+  width: 36px;
+  height: 36px;
+
+  border: 1px solid var(--border);
+  border-radius: 4px;
+
+  background: var(--bg-light);
+
+  color: var(--text);
+
+  padding: 8px;
 
   cursor: pointer;
 
   transition: 0.2s;
 }
 
-.admin-button:hover {
+.mobile-menu-button:hover {
   color: var(--orange);
-
-  border-color: rgba(255, 92, 0, 0.3);
+  border-color: var(--orange);
 }
 
-
-
+/* =========================================================
+   DESKTOP NAV
+========================================================= */
 
 .desktop-nav {
   height: 40px;
@@ -446,7 +552,7 @@
   display: flex;
   align-items: center;
 
-  border-top: 1px solid #161616;
+  border-top: 1px solid var(--border);
 }
 
 .nav-item {
@@ -464,16 +570,13 @@
   text-decoration: none;
 
   font-family: var(--font-display);
-
   font-size: 12px;
-
   font-weight: 600;
 
   letter-spacing: 0.12em;
-
   text-transform: uppercase;
 
-  transition: 0.2s;
+  transition: color 0.2s ease;
 }
 
 .nav-item:hover {
@@ -496,8 +599,9 @@
   background: var(--orange);
 }
 
-
-
+/* =========================================================
+   SOCIAL LINKS
+========================================================= */
 
 .social-links {
   margin-left: auto;
@@ -511,45 +615,29 @@
 }
 
 .social-links a {
-  color: #4a4540;
+  color: var(--muted);
 
   text-decoration: none;
 
   font-family: var(--font-mono);
-
   font-size: 10px;
 
   text-transform: lowercase;
+
+  transition: color 0.2s ease;
 }
 
 .social-links a:hover {
   color: var(--orange);
 }
 
-
-
-
-.mobile-menu-button {
-  display: none;
-
-  border: none;
-
-  background: transparent;
-
-  color: var(--text);
-
-  padding: 8px;
-
-  cursor: pointer;
-}
-
-
+/* =========================================================
+   MOBILE NAV
+========================================================= */
 
 .mobile-nav {
   display: none;
 }
-
-
 
 .mobile-user-profile {
   width: 100%;
@@ -562,13 +650,14 @@
   padding: 12px 16px;
 
   border: none;
-  border-bottom: 1px solid #161616;
+  border-bottom: 1px solid var(--border);
 
   background: transparent;
 
   color: var(--text);
 
   text-align: left;
+  text-decoration: none;
 
   cursor: pointer;
 }
@@ -589,7 +678,6 @@
   color: var(--text);
 
   font-family: var(--font-body);
-
   font-size: 14px;
 }
 
@@ -597,7 +685,6 @@
   color: var(--muted);
 
   font-family: var(--font-mono);
-
   font-size: 9px;
 
   text-transform: uppercase;
@@ -606,48 +693,133 @@
 .mobile-admin-button {
   width: calc(100% - 32px);
 
+  display: block;
+
   margin: 10px 16px;
 
   padding: 10px;
 
   border: 1px solid var(--border);
+  border-radius: 4px;
 
-  background: transparent;
+  background: var(--bg-light);
 
   color: var(--muted);
+
+  text-decoration: none;
+  text-align: center;
 
   cursor: pointer;
 
   font-family: var(--font-body);
-
   font-size: 13px;
+
+  transition: 0.2s;
 }
 
 .mobile-admin-button:hover {
   color: var(--orange);
-
   border-color: rgba(255, 92, 0, 0.4);
 }
 
+/* =========================================================
+   MOBILE NAV ITEMS
+========================================================= */
 
+.mobile-nav-item {
+  display: block;
+
+  width: 100%;
+
+  padding: 10px 16px;
+
+  border-bottom: 1px solid var(--border);
+
+  color: var(--muted);
+
+  text-decoration: none;
+
+  font-family: var(--font-body);
+  font-size: 14px;
+
+  transition: color 0.2s ease;
+}
+
+.mobile-nav-item:hover,
+.mobile-nav-item.active {
+  color: var(--orange);
+}
+
+/* =========================================================
+   MOBILE AUTH
+========================================================= */
+
+.mobile-auth {
+  display: flex;
+
+  gap: 8px;
+
+  padding: 12px 16px 8px;
+}
+
+.mobile-login,
+.mobile-register {
+  flex: 1;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 10px;
+
+  text-decoration: none;
+
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+
+  border-radius: 3px;
+}
+
+.mobile-login {
+  border: 1px solid var(--border);
+
+  color: var(--text);
+  background: var(--bg-light);
+}
+
+.mobile-register {
+  background: var(--orange);
+  color: #ffffff;
+}
+
+.mobile-register:hover {
+  background: var(--orange-dark);
+}
+
+/* =========================================================
+   RESPONSIVE: TABLET
+========================================================= */
 
 @media screen and (max-width: 1100px) {
-
   .search-box {
     width: 180px;
   }
 
   .nav-item {
     padding: 0 11px;
-
     font-size: 11px;
   }
-
 }
 
+/* =========================================================
+   RESPONSIVE: MOBILE NAV
+========================================================= */
 
 @media screen and (max-width: 900px) {
-
   .search-box {
     display: none;
   }
@@ -662,9 +834,6 @@
 
   .mobile-menu-button {
     display: flex;
-
-    align-items: center;
-    justify-content: center;
   }
 
   .mobile-nav {
@@ -673,102 +842,48 @@
     border-top: 1px solid var(--border);
 
     padding: 8px 0;
+
+    background: var(--bg);
   }
-
-  .mobile-nav-item {
-    display: block;
-
-    width: 100%;
-
-    padding: 10px 16px;
-
-    border-bottom: 1px solid #161616;
-
-    color: #a8a29e;
-
-    text-decoration: none;
-
-    font-family: var(--font-body);
-
-    font-size: 14px;
-  }
-
-  .mobile-nav-item:hover,
-  .mobile-nav-item.active {
-    color: var(--orange);
-  }
-
-  .mobile-auth {
-    display: flex;
-
-    gap: 8px;
-
-    padding: 12px 16px 8px;
-  }
-
-  .mobile-login,
-  .mobile-register {
-    flex: 1;
-
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    padding: 10px;
-
-    text-decoration: none;
-
-    font-family: var(--font-display);
-
-    font-size: 13px;
-
-    font-weight: 700;
-
-    text-transform: uppercase;
-
-    letter-spacing: 0.08em;
-  }
-
-  .mobile-login {
-    border: 1px solid var(--border);
-
-    color: #a8a29e;
-  }
-
-  .mobile-register {
-    background: var(--orange);
-
-    color: white;
-  }
-
 }
 
+/* =========================================================
+   RESPONSIVE: SMALL MOBILE
+========================================================= */
 
 @media screen and (max-width: 600px) {
-
   .breaking-label {
     padding: 6px 10px;
-
     margin-right: 8px;
-
     font-size: 9px;
   }
 
   .breaking-track {
     gap: 35px;
-
     font-size: 11px;
-
     animation-duration: 30s;
   }
 
+  .header-top {
+    gap: 8px;
+  }
+
+  .header-actions {
+    gap: 8px;
+  }
 }
 
+/* =========================================================
+   RESPONSIVE: VERY SMALL MOBILE
+========================================================= */
 
 @media screen and (max-width: 500px) {
-
   .header-container {
     padding: 0 12px;
+  }
+
+  .logo {
+    gap: 8px;
   }
 
   .logo-text {
@@ -779,5 +894,23 @@
     width: 29px;
     height: 29px;
   }
+}
 
+/* =========================================================
+   ACCESSIBILITY
+========================================================= */
+
+.logo:focus-visible,
+.nav-item:focus-visible,
+.social-links a:focus-visible,
+.login-button:focus-visible,
+.register-button:focus-visible,
+.user-profile-button:focus-visible,
+.admin-button:focus-visible,
+.mobile-menu-button:focus-visible,
+.mobile-nav-item:focus-visible,
+.mobile-admin-button:focus-visible,
+.theme-toggle-button:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 3px;
 }

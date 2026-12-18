@@ -34,11 +34,14 @@ import { createImageUploadOptions } from '../../common/upload/image-upload.confi
 import { PublicNewsQueryDto } from './dto/public-news-query.dto/public-news-query.dto.js';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { AnyFilesUploadInterceptor } from '../../common/interceptors/any-files-upload.interceptor.js';
+import { ValidateContentBlockFilesPipe } from '../../common/pipes/validate-content-block-files.pipe.js';
 
 @Controller('news')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class NewsController {
   constructor(
+     private readonly validateContentBlockFilesPipe:
+    ValidateContentBlockFilesPipe,
     private readonly newsService: NewsService,
   ) {}
 
@@ -130,9 +133,12 @@ create(
   @Body() dto: CreateNewsDto,
   @CurrentUser() user: UserEntity,
 ) {
-
-
   const uploadedFiles = files ?? [];
+
+  this.validateContentBlockFilesPipe.transform({
+    dto,
+    files: uploadedFiles,
+  });
 
   const thumbnailFile = uploadedFiles.find(
     (file) => file.fieldname === 'file',
@@ -150,7 +156,7 @@ create(
 @Patch(':id')
 @Roles('admin', 'editor', 'author', 'super_admin')
 @UseInterceptors(
-   AnyFilesUploadInterceptor(
+  AnyFilesUploadInterceptor(
     createImageUploadOptions('news', true),
   ),
   ParseFormDataInterceptor,
@@ -162,6 +168,12 @@ update(
   @CurrentUser() user: UserEntity,
 ) {
   const uploadedFiles = files ?? [];
+
+  this.validateContentBlockFilesPipe.transform({
+  dto,
+  files: uploadedFiles,
+  allowExistingContent: true,
+});
 
   const thumbnailFile = uploadedFiles.find(
     (file) => file.fieldname === 'file',

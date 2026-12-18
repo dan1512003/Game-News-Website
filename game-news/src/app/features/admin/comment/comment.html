@@ -118,31 +118,33 @@
 
     <!-- TABS -->
     <div class="tabs">
+@for (tab of TABS; track tab.key) {
+  <button
+    type="button"
+    class="tab-button"
+    [class.active]="tabFilter() === tab.key"
+    [style.border-color]="
+      isTabHovered(tab.key) || tabFilter() === tab.key
+        ? tab.color
+        : 'var(--border-light)'
+    "
+    [style.color]="
+      isTabHovered(tab.key) || tabFilter() === tab.key
+        ? tab.color
+        : (tab.key === 'all' ? 'var(--app-text-muted)' : '#4a4540')
+    "
+    (mouseenter)="setHoveredTab(tab.key)"
+    (mouseleave)="setHoveredTab(null)"
+    (click)="setTab(tab.key)"
+  >
+    {{ tab.label }}
 
-      @for (tab of TABS; track tab.key) {
-        <button
-          type="button"
-          class="tab-button"
-          [class.active]="tabFilter() === tab.key"
-          [style.border-color]="
-            tabFilter() === tab.key
-              ? tab.color
-              : '#1e1e1e'
-          "
-          [style.color]="
-            tabFilter() === tab.key
-              ? tab.color
-              : '#4a4540'
-          "
-          (click)="setTab(tab.key)"
-        >
-          {{ tab.label }}
+    <span class="tab-count">
+      {{ tabCount(tab.key) }}
+    </span>
+  </button>
+}
 
-          <span class="tab-count">
-            {{ tabCount(tab.key) }}
-          </span>
-        </button>
-      }
 
     </div>
 

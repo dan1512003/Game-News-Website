@@ -6,6 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { NewsTagEntity } from '../news-tags/entities/news-tag.entity/news-tag.entity.js';
 import { ContentBlockEntity } from '../content-blocks/entities/content-block.entity/content-block.entity.js';
 import { NotificationModule } from '../notification/notification.module.js';
+import { ValidateContentBlockFilesPipe } from '../../common/pipes/validate-content-block-files.pipe.js';
 
 @Module({
     imports: [
@@ -18,7 +19,9 @@ import { NotificationModule } from '../notification/notification.module.js';
        NotificationModule,
   ],
   controllers: [NewsController],
-  providers: [NewsService],
+  providers: [
+     ValidateContentBlockFilesPipe,
+    NewsService],
     exports: [
     TypeOrmModule,
     NewsService,

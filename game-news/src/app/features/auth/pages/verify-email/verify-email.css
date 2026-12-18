@@ -1,13 +1,22 @@
+
 :host {
   display: block;
   min-height: 100vh;
 
+  /* Theme variables */
   --orange: #ff5c00;
   --orange-hover: #e05200;
-  --text: #f0ede8;
-  --muted: #6b6560;
-  --border: #1e1e1e;
-  --background: #080808;
+
+  --text: var(--app-text, #f0ede8);
+  --text-soft: var(--app-text, #c8c0b8);
+  --muted: var(--app-text-muted, #6b6560);
+  --muted-soft: var(--app-text-muted, #4a4540);
+
+  --border: var(--app-border, #1e1e1e);
+  --border-soft: var(--app-border, #1a1a1a);
+
+  --background: var(--app-bg, #080808);
+  --surface: var(--app-bg-secondary, #0d0d0d);
 
   color: var(--text);
   font-family: Arial, Helvetica, sans-serif;
@@ -35,7 +44,7 @@
   opacity: 0.1;
   background-image: radial-gradient(
     circle at 50% 35%,
-    #ff5c00 0%,
+    var(--orange) 0%,
     transparent 38%
   );
 }
@@ -85,7 +94,7 @@
 .verify-card {
   padding: 36px;
   border: 1px solid var(--border);
-  background: #0d0d0d;
+  background: var(--surface);
 }
 
 .status-icon {
@@ -139,7 +148,7 @@
 
 .sub-description {
   margin: 0 0 28px;
-  color: #4a4540;
+  color: var(--muted-soft);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -148,12 +157,10 @@
   margin-bottom: 24px;
 }
 
-
-
 .back-section {
   margin-top: 24px;
   padding-top: 20px;
-  border-top: 1px solid #1a1a1a;
+  border-top: 1px solid var(--border-soft);
   text-align: center;
 }
 
@@ -167,7 +174,6 @@
 .back-link:hover {
   color: var(--orange);
 }
-
 
 .back-link:focus-visible {
   outline: 2px solid var(--orange);

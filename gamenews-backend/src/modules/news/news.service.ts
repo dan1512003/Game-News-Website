@@ -2254,70 +2254,72 @@ private changeStatus(
   /**
    * Chuẩn hóa nội dung content block.
    */
-  private sanitizeBlockContent(
-    type: string,
-    content: string,
-    field: string,
-  ): string {
-    if (typeof content !== 'string') {
-      this.throwValidationError(
-        field,
-        'Nội dung block phải là chuỗi',
-      );
-    }
 
-    // Image/video chỉ lưu URL hoặc đường dẫn.
-    if (type === 'image' || type === 'video') {
-      const value = content.trim();
 
-      if (!value) {
-        this.throwValidationError(
-          field,
-          'URL hình ảnh hoặc video không được để trống',
-        );
-      }
-
-      return value;
-    }
-
-    const allowedTagsByType: Record<string, string[]> = {
-      paragraph: ['strong', 'em', 'u', 'a'],
-      heading1: ['em'],
-      heading2: ['em'],
-      quote: [],
-    };
-
-    const allowedTags = allowedTagsByType[type];
-
-    if (!allowedTags) {
-      this.throwValidationError(
-        field.replace(/\.content$/, '.type'),
-        `Loại content block không hợp lệ: ${type}`,
-      );
-    }
-
-    const cleanContent = sanitizeHtml(content, {
-      allowedTags,
-      allowedAttributes: {
-        a: ['href', 'target', 'rel'],
-      },
-      allowedSchemes: [
-        'http',
-        'https',
-        'mailto',
-      ],
-      allowProtocolRelative: false,
-    });
-
-    if (!cleanContent.trim()) {
-      this.throwValidationError(
-        field,
-        'Nội dung block không hợp lệ',
-      );
-    }
-
-    return cleanContent;
+private sanitizeBlockContent(
+  type: string,
+  content: string,
+  field: string,
+): string {
+  if (typeof content !== 'string') {
+    this.throwValidationError(
+      field,
+      'Nội dung block phải là chuỗi',
+    );
   }
+
+  const value = content.trim();
+
+  // Image/video chỉ lưu URL hoặc đường dẫn.
+  if (type === 'image' || type === 'video') {
+    return value;
+  }
+
+  const allowedTagsByType: Record<string, string[]> = {
+    paragraph: ['strong', 'em', 'u', 'a'],
+    heading1: ['em'],
+    heading2: ['em'],
+    quote: [],
+  };
+
+  const allowedTags = allowedTagsByType[type];
+
+  if (!allowedTags) {
+    this.throwValidationError(
+      field.replace(/\.content$/, '.type'),
+      `Loại content block không hợp lệ: ${type}`,
+    );
+  }
+
+  const cleanContent = sanitizeHtml(value, {
+    allowedTags,
+    allowedAttributes: {
+      a: ['href', 'target', 'rel'],
+    },
+    allowedSchemes: [
+      'http',
+      'https',
+      'mailto',
+    ],
+    allowProtocolRelative: false,
+  }).trim();
+
+  // Loại bỏ HTML rỗng và nội dung chỉ có khoảng trắng.
+  const textContent = sanitizeHtml(cleanContent, {
+    allowedTags: [],
+    allowedAttributes: {},
+  }).trim();
+
+  if (!textContent) {
+    this.throwValidationError(
+      field,
+      'Nội dung block không được để trống',
+    );
+  }
+
+  return cleanContent;
+}
+
 
   private toResponse(news: NewsEntity) {
     return {

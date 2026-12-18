@@ -1,3 +1,4 @@
+
 import {
   ChangeDetectorRef,
   Component,
@@ -26,9 +27,7 @@ import {
 } from '../../../store/news/models/news.model';
 
 import * as NewsActions from '../../../store/news/news.actions';
-
 import * as CategorySelectors from '../../../store/category/category.selectors';
-
 import * as TagActions from '../../../store/tag/tag.actions';
 import * as TagSelectors from '../../../store/tag/tag.selectors';
 
@@ -139,44 +138,15 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
   // API ERROR STATE
   // =====================================================
 
-  /**
-   * Lỗi 403:
-   * Template sử dụng biến này để hiển thị modal
-   * và ẩn toàn bộ nội dung editor.
-   */
   forbiddenError = false;
-
-  /**
-   * Lỗi 400 liên quan đến trạng thái bài viết.
-   */
   statusError = false;
-
-  /**
-   * Lỗi API thông thường.
-   */
   pageError: ApiPageError | null = null;
-
-  /**
-   * Lỗi validation theo từng trường.
-   *
-   * Ví dụ:
-   * {
-   *   thumbnail: ['Thông báo lỗi ảnh đại diện'],
-   *   'contentBlocks[1].content': ['Thông báo lỗi nội dung']
-   * }
-   */
   fieldErrors: Record<string, string[]> = {};
 
-  /**
-   * Lấy lỗi đầu tiên của một trường.
-   */
   getFieldError(field: string): string {
     return this.fieldErrors[field]?.[0] ?? '';
   }
 
-  /**
-   * Lấy lỗi nội dung theo index của block.
-   */
   getBlockError(index: number): string {
     return (
       this.getFieldError(`contentBlocks[${index}].content`) ||
@@ -184,28 +154,7 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
     );
   }
 
-  /**
-   * Xóa lỗi của một trường khi người dùng chỉnh sửa.
-   */
-  // clearFieldError(field: string): void {
-  //   if (!this.fieldErrors[field]) {
-  //     return;
-  //   }
-
-  //   const updated = { ...this.fieldErrors };
-  //   delete updated[field];
-
-  //   this.fieldErrors = updated;
-
-  //   if (field === 'thumbnail') {
-  //     this.thumbnailError = '';
-  //   }
-  // }
-
-  /**
-   * Xóa toàn bộ lỗi API trước khi gửi yêu cầu mới.
-   */
- clearApiErrors(): void {
+  clearApiErrors(): void {
     this.forbiddenError = false;
     this.statusError = false;
     this.pageError = null;
@@ -213,110 +162,99 @@ export class NewsEditor implements OnInit, OnDestroy, AfterViewChecked {
     this.thumbnailError = '';
   }
 
-  /**
-   * Nhận lỗi từ NgRx effects và phân loại lỗi.
-   */
-private handleApiError(error: ApiErrorResponse): void {
-  // LOG TOÀN BỘ RESPONSE LỖI BACKEND
-  console.group('%c[NEWS EDITOR - BACKEND ERROR]', 'color: #ff5c00; font-weight: bold;');
+  private handleApiError(error: ApiErrorResponse): void {
+    console.group(
+      '%c[NEWS EDITOR - BACKEND ERROR]',
+      'color: #ff5c00; font-weight: bold;',
+    );
 
-  console.log('Raw error:', error);
-  console.log('Status code:', getApiErrorStatus(error));
-  console.log('Status name:', getApiErrorStatusName(error));
-  console.log('Message:', getApiErrorMessage(error));
-  console.log('Validation errors:', error.errors ?? []);
-  console.log('Path:', (error as any).path);
-  console.log('Timestamp:', (error as any).timestamp);
+    console.log('Raw error:', error);
+    console.log('Status code:', getApiErrorStatus(error));
+    console.log('Status name:', getApiErrorStatusName(error));
+    console.log('Message:', getApiErrorMessage(error));
+    console.log('Validation errors:', error.errors ?? []);
+    console.log('Path:', (error as any).path);
+    console.log('Timestamp:', (error as any).timestamp);
 
-  console.groupEnd();
+    console.groupEnd();
 
-  this.clearApiErrors();
+    this.clearApiErrors();
 
-  // 1. Lỗi 403
-  if (isApiForbiddenError(error)) {
-    this.forbiddenError = true;
-    this.cdr.detectChanges();
-    return;
-  }
-
-  const status = getApiErrorStatus(error);
-  const errors = error.errors ?? [];
-
-  // 2. Lỗi 400 liên quan đến trạng thái bài viết
-  if (
-    status === 400 &&
-    errors.some((item) => {
-      const field = String(item.field ?? '')
-        .trim()
-        .toLowerCase();
-
-      return field === 'status' || field === 'statusid';
-    })
-  ) {
-    this.statusError = true;
-    this.cdr.detectChanges();
-    return;
-  }
-
-  // 3. Lỗi validation theo từng trường
-  if (status === 400 && errors.length > 0) {
-    const mappedErrors: Record<string, string[]> = {};
-
-    for (const item of errors) {
-      const field = String(item.field ?? '').trim();
-
-      if (!field) {
-        continue;
-      }
-
-      const messages = Array.isArray(item.messages)
-        ? item.messages
-        : [];
-
-      if (messages.length === 0) {
-        continue;
-      }
-
-      mappedErrors[field] = messages.map((message) =>
-        String(message),
-      );
-    }
-
-    if (Object.keys(mappedErrors).length > 0) {
-      this.fieldErrors = mappedErrors;
-
-      this.thumbnailError =
-        mappedErrors['thumbnail']?.[0] ?? '';
-
-      console.log(
-        '[NEWS EDITOR] Mapped field errors:',
-        this.fieldErrors,
-      );
-
+    if (isApiForbiddenError(error)) {
+      this.forbiddenError = true;
       this.cdr.detectChanges();
       return;
     }
-  }
 
-  // 4. Lỗi mạng
-  if (isApiNetworkError(error)) {
-    this.pageError = toApiPageError(error);
+    const status = getApiErrorStatus(error);
+    const errors = error.errors ?? [];
+
+    if (
+      status === 400 &&
+      errors.some((item) => {
+        const field = String(item.field ?? '').trim().toLowerCase();
+        return field === 'status' || field === 'statusid';
+      })
+    ) {
+      this.statusError = true;
+      this.cdr.detectChanges();
+      return;
+    }
+
+    if (status === 400 && errors.length > 0) {
+      const mappedErrors: Record<string, string[]> = {};
+
+      for (const item of errors) {
+        const field = String(item.field ?? '').trim();
+
+        if (!field) {
+          continue;
+        }
+
+        const messages = Array.isArray(item.messages)
+          ? item.messages
+          : [];
+
+        if (messages.length === 0) {
+          continue;
+        }
+
+        mappedErrors[field] = messages.map((message) =>
+          String(message),
+        );
+      }
+
+      if (Object.keys(mappedErrors).length > 0) {
+        this.fieldErrors = mappedErrors;
+        this.thumbnailError = mappedErrors['thumbnail']?.[0] ?? '';
+
+        console.log(
+          '[NEWS EDITOR] Mapped field errors:',
+          this.fieldErrors,
+        );
+
+        this.cdr.detectChanges();
+        return;
+      }
+    }
+
+    if (isApiNetworkError(error)) {
+      this.pageError = toApiPageError(error);
+      this.cdr.detectChanges();
+      return;
+    }
+
+    const pageError = toApiPageError(error);
+
+    this.pageError = {
+      ...pageError,
+      status: status ?? pageError.status,
+      name: getApiErrorStatusName(error, status ?? undefined),
+      message: getApiErrorMessage(error) || pageError.message,
+    };
+
     this.cdr.detectChanges();
-    return;
   }
-
-  // 5. Các lỗi API còn lại
-  const pageError = toApiPageError(error);
-
-  this.pageError = {
-    ...pageError,
-    status: status ?? pageError.status,
-    name: getApiErrorStatusName(error, status ?? undefined),
-    message: getApiErrorMessage(error) || pageError.message,
-  };
-
-  this.cdr.detectChanges();
-}
 
   // =====================================================
   // CATEGORY
@@ -391,7 +329,11 @@ private handleApiError(error: ApiErrorResponse): void {
 
   private readonly savedSelections: Record<number, Range | null> = {};
 
-  private blockImagePreviewUrls = new Map<number, string>();
+  /**
+   * Lưu object URL của ảnh mới theo block ID.
+   * Không lưu URL ảnh cũ từ database vào Map này.
+   */
+  private readonly blockImagePreviewUrls = new Map<number, string>();
 
   // =====================================================
   // NEWS FORM
@@ -464,18 +406,20 @@ private handleApiError(error: ApiErrorResponse): void {
     UserSelectors.selectSelectedUser,
   );
 
-  private readonly API_URL = 'http://localhost:3001';
+  private readonly API_URL = 'http://localhost:3002';
 
   // =====================================================
-  // THUMBNAIL URL
+  // IMAGE URL
   // =====================================================
 
-  getThumbnailUrl(thumbnail: string | null | undefined): string {
+  getThumbnailUrl(
+    thumbnail: string | null | undefined,
+  ): string {
     if (!thumbnail?.trim()) {
       return '';
     }
 
-    if (/^https?:\/\//i.test(thumbnail)) {
+    if (/^(https?:\/\/|blob:|data:)/i.test(thumbnail)) {
       return thumbnail;
     }
 
@@ -486,6 +430,10 @@ private handleApiError(error: ApiErrorResponse): void {
   // BLOCK IMAGE
   // =====================================================
 
+  /**
+   * Chọn ảnh mới hoặc thay thế ảnh cũ.
+   * Chỉ gán imageFile khi người dùng thực sự chọn file mới.
+   */
   onBlockImageSelected(
     event: Event,
     block: EditorBlock,
@@ -520,35 +468,61 @@ private handleApiError(error: ApiErrorResponse): void {
       return;
     }
 
-    const oldUrl = this.blockImagePreviewUrls.get(block.id);
+    // Giải phóng preview cũ nếu block đã chọn ảnh trước đó.
+    this.releaseBlockImagePreview(block.id);
+
+    // Chỉ ảnh mới được gán vào imageFile.
+    block.imageFile = file;
+
+    const previewUrl = URL.createObjectURL(file);
+
+    this.blockImagePreviewUrls.set(block.id, previewUrl);
+
+    // Lưu preview riêng, không ghi đè URL database trong content.
+    block.imagePreview = previewUrl;
+
+    this.clearApiErrors();
+  }
+
+  /**
+   * Trả về preview ảnh:
+   * 1. Ảnh mới vừa chọn.
+   * 2. Preview có sẵn.
+   * 3. URL ảnh đã lưu trong database.
+   */
+  getBlockImagePreview(block: EditorBlock): string {
+    // Ưu tiên ảnh mới được chọn.
+    if (block.imageFile instanceof File) {
+      const cachedUrl = this.blockImagePreviewUrls.get(block.id);
+
+      if (cachedUrl) {
+        return cachedUrl;
+      }
+
+      const url = URL.createObjectURL(block.imageFile);
+
+      this.blockImagePreviewUrls.set(block.id, url);
+      block.imagePreview = url;
+
+      return url;
+    }
+
+    // Nếu có preview hợp lệ.
+    if (block.imagePreview) {
+      return this.getThumbnailUrl(block.imagePreview);
+    }
+
+    // Ảnh đã lưu: URL nằm trong content.
+    return this.getThumbnailUrl(block.content);
+  }
+
+  private releaseBlockImagePreview(blockId: number): void {
+    const oldUrl = this.blockImagePreviewUrls.get(blockId);
 
     if (oldUrl) {
       URL.revokeObjectURL(oldUrl);
+      this.blockImagePreviewUrls.delete(blockId);
     }
-
-    block.imageFile = file;
-
-    const newUrl = URL.createObjectURL(file);
-
-    this.blockImagePreviewUrls.set(block.id, newUrl);
-  }
-
-  getBlockImagePreview(block: EditorBlock): string {
-    if (!block.imageFile) {
-      return '';
-    }
-
-    const cachedUrl = this.blockImagePreviewUrls.get(block.id);
-
-    if (cachedUrl) {
-      return cachedUrl;
-    }
-
-    const url = URL.createObjectURL(block.imageFile);
-
-    this.blockImagePreviewUrls.set(block.id, url);
-
-    return url;
   }
 
   // =====================================================
@@ -573,14 +547,14 @@ private handleApiError(error: ApiErrorResponse): void {
 
     this.loadUserNameById(this.form.author_id, 'author');
     this.loadUserNameById(this.form.reviewer_id, 'reviewer');
-    
+
     // Đóng editor khi tạo hoặc cập nhật thành công.
     this.actions$
       .pipe(
         ofType(
           NewsActions.createNewsSuccess,
           NewsActions.updateNewsSuccess,
-          NewsActions.newsWorkflowSuccess
+          NewsActions.newsWorkflowSuccess,
         ),
         takeUntilDestroyed(this.destroyRef),
       )
@@ -602,23 +576,25 @@ private handleApiError(error: ApiErrorResponse): void {
       .subscribe(({ error }) => {
         this.handleApiError(error);
       });
-// Nhận kết quả lưu bài thành công.
-this.actions$
-  .pipe(
-    ofType(
-      NewsActions.createNewsSuccess,
-      NewsActions.updateNewsSuccess,
-    ),
-    takeUntilDestroyed(this.destroyRef),
-  )
-  .subscribe(() => {
-    this.showRequirementDialog = false;
-    this.showReturnDialog = false;
-    this.showScheduleDialog = false;
 
-    this.requiredNote = '';
-    this.editorNote = '';
-  });
+    // Nhận kết quả lưu bài thành công.
+    this.actions$
+      .pipe(
+        ofType(
+          NewsActions.createNewsSuccess,
+          NewsActions.updateNewsSuccess,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => {
+        this.showRequirementDialog = false;
+        this.showReturnDialog = false;
+        this.showScheduleDialog = false;
+
+        this.requiredNote = '';
+        this.editorNote = '';
+      });
+
     // Load tên tác giả và reviewer.
     this.actions$
       .pipe(
@@ -638,93 +614,238 @@ this.actions$
       });
   }
 
-  private initializeForm(): void {
-    const article = this.news;
-console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: bold;');
+ 
 
-  console.log('Article nhận từ component cha:', article);
-  console.log('News ID:', article?.news_id);
-  console.log('News Status:', article?.status);
+private initializeForm(): void {
+  const article = this.news;
 
-  console.log(
-    'Article editor_note:',
-    article?.editor_note,
+  console.group(
+    '%c[NEWS EDITOR] INITIALIZE FORM',
+    'color: #ff5c00; font-weight: bold;',
   );
 
-  console.log(
-    'Article requirement_note:',
-    article?.requirement_note,
+  console.log('[1] ARTICLE:', article);
+  console.log('[1.1] NEWS ID:', article?.news_id);
+  console.log('[1.2] NEWS STATUS:', article?.status);
+
+  // Kiểm tra dữ liệu blocks trực tiếp từ article.
+  console.group('[2] RAW ARTICLE CONTENT BLOCKS');
+
+  console.log('article.content_blocks:', article?.content_blocks);
+  console.log('Total:', article?.content_blocks?.length);
+
+  console.table(
+    (article?.content_blocks ?? []).map((block: any, index: number) => ({
+      index,
+      block_id: block.block_id,
+      id: block.id,
+      position: block.position,
+      positionType: typeof block.position,
+      type: block.type,
+      content: block.content?.substring(0, 50),
+    })),
   );
 
-    this.form = {
-      news_id: article?.news_id ?? 0,
-      title: article?.title ?? '',
-      category_id: article?.category_id ?? null,
-      author_id: article?.author_id ?? this.currentUser?.id ?? '',
-      author_name: article?.author?.username ?? '',
-      thumbnail: article?.thumbnail ?? '',
-      published_at: this.formatDateForInput(
-        article?.published_at ?? '',
-      ),
-      status: article?.status ?? 'draft',
-      views: Number(article?.views ?? 0),
-      reviewer_id: article?.reviewer_id ?? null,
-      editor_note: article?.editor_note ?? '',
-      requirement_note: article?.requirement_note ?? '',
-      review_score: article?.review_score ?? null,
-    };
+  console.groupEnd();
 
-    this.blocks = (this.initialBlocks ?? [])
-      .map((block, originalIndex) => ({
+  // Kiểm tra initialBlocks.
+  console.group('[3] INITIAL BLOCKS');
+
+  console.log('initialBlocks:', this.initialBlocks);
+  console.log('Total:', this.initialBlocks?.length);
+
+  console.table(
+    (this.initialBlocks ?? []).map((block: any, originalIndex) => ({
+      originalIndex,
+      block_id: block.block_id,
+      id: block.id,
+      position: block.position,
+      positionType: typeof block.position,
+      type: block.type,
+      content: block.content?.substring(0, 50),
+    })),
+  );
+
+  console.groupEnd();
+
+  this.form = {
+    news_id: article?.news_id ?? 0,
+    title: article?.title ?? '',
+    category_id: article?.category_id ?? null,
+    author_id: article?.author_id ?? this.currentUser?.id ?? '',
+    author_name: article?.author?.username ?? '',
+    thumbnail: article?.thumbnail ?? '',
+    published_at: this.formatDateForInput(
+      article?.published_at ?? '',
+    ),
+    status: article?.status ?? 'draft',
+    views: Number(article?.views ?? 0),
+    reviewer_id: article?.reviewer_id ?? null,
+    editor_note: article?.editor_note ?? '',
+    requirement_note: article?.requirement_note ?? '',
+    review_score: article?.review_score ?? null,
+  };
+
+  // Giải phóng preview cũ.
+  for (const blockId of this.blockImagePreviewUrls.keys()) {
+    this.releaseBlockImagePreview(blockId);
+  }
+
+  console.group('[4] BEFORE SORT');
+
+  const mappedBeforeSort = (this.initialBlocks ?? []).map(
+    (block: any, originalIndex) => {
+      console.log(`[4.${originalIndex + 1}] BLOCK OBJECT:`, block);
+
+      return {
         block,
         originalIndex,
-      }))
-      .sort((a, b) => {
-        const positionA = Number(a.block.position);
-        const positionB = Number(b.block.position);
+      };
+    },
+  );
 
-        const hasPositionA =
-          Number.isFinite(positionA) && positionA > 0;
+  console.table(
+    mappedBeforeSort.map(({ block, originalIndex }) => ({
+      originalIndex,
+      block_id: block.block_id,
+      id: block.id,
+      position: block.position,
+      numericPosition: Number(block.position),
+      isFinite: Number.isFinite(Number(block.position)),
+      type: block.type,
+    })),
+  );
 
-        const hasPositionB =
-          Number.isFinite(positionB) && positionB > 0;
+  console.groupEnd();
 
-        if (hasPositionA && hasPositionB) {
-          return (
-            positionA - positionB ||
-            a.originalIndex - b.originalIndex
-          );
-        }
+  // Giữ nguyên logic sort hiện tại.
+  const sortedBlocks = mappedBeforeSort.sort((a, b) => {
+    const positionA = Number(a.block.position);
+    const positionB = Number(b.block.position);
 
-        if (hasPositionA) {
-          return -1;
-        }
+    const hasPositionA =
+      Number.isFinite(positionA) && positionA > 0;
 
-        if (hasPositionB) {
-          return 1;
-        }
+    const hasPositionB =
+      Number.isFinite(positionB) && positionB > 0;
 
-        return a.originalIndex - b.originalIndex;
-      })
-      .map(({ block }, index) => ({
+    console.log('[SORT COMPARISON]', {
+      A: {
+        originalIndex: a.originalIndex,
+        id: a.block.id,
+        block_id: a.block.block_id,
+        position: a.block.position,
+        numericPosition: positionA,
+      },
+      B: {
+        originalIndex: b.originalIndex,
+        id: b.block.id,
+        block_id: b.block.block_id,
+        position: b.block.position,
+        numericPosition: positionB,
+      },
+      hasPositionA,
+      hasPositionB,
+      result:
+        hasPositionA && hasPositionB
+          ? positionA - positionB || a.originalIndex - b.originalIndex
+          : hasPositionA
+            ? -1
+            : hasPositionB
+              ? 1
+              : a.originalIndex - b.originalIndex,
+    });
+
+    if (hasPositionA && hasPositionB) {
+      return (
+        positionA - positionB ||
+        a.originalIndex - b.originalIndex
+      );
+    }
+
+    if (hasPositionA) {
+      return -1;
+    }
+
+    if (hasPositionB) {
+      return 1;
+    }
+
+    return a.originalIndex - b.originalIndex;
+  });
+
+  console.group('[5] AFTER SORT');
+
+  console.table(
+    sortedBlocks.map(({ block, originalIndex }, index) => ({
+      displayIndex: index + 1,
+      originalIndex,
+      block_id: block.block_id,
+      id: block.id,
+      position: block.position,
+      type: block.type,
+      content: block.content?.substring(0, 50),
+    })),
+  );
+
+  console.groupEnd();
+
+  // Giữ nguyên logic map hiện tại.
+  this.blocks = sortedBlocks.map(
+    ({ block, originalIndex }, index) => {
+      const result = {
         id: block.id ?? index + 1,
         position: block.position,
         type: block.type,
         content: block.content ?? '',
-        imageFile: block.imageFile ?? null,
+        imageFile: null,
         imagePreview: block.imagePreview,
-      }));
+      };
 
-    this.nextId =
-      Math.max(999, ...this.blocks.map((block) => block.id)) + 1;
+      console.log('[6] MAP BLOCK:', {
+        originalIndex,
+        sourceBlock: block,
+        mappedBlock: result,
+      });
 
-    this.selectedTags = [...(this.initialTagIds ?? [])];
+      return result;
+    },
+  );
 
-    this.review = this.initialReview;
+  console.group('[7] FINAL DISPLAY BLOCKS');
 
-    this.editorNote = article?.editor_note ?? '';
-    this.requiredNote = article?.requirement_note ?? '';
-  }
+  console.log('Final blocks:', this.blocks);
+
+  console.table(
+    this.blocks.map((block, index) => ({
+      displayIndex: index + 1,
+      id: block.id,
+      position: block.position,
+      positionType: typeof block.position,
+      type: block.type,
+      content: block.content?.substring(0, 50),
+    })),
+  );
+
+  console.groupEnd();
+
+  this.nextId =
+    Math.max(999, ...this.blocks.map((block) => block.id)) + 1;
+
+  this.selectedTags = [...(this.initialTagIds ?? [])];
+
+  this.review = this.initialReview;
+
+  this.editorNote = article?.editor_note ?? '';
+  this.requiredNote = article?.requirement_note ?? '';
+
+  console.log('[8] NEXT ID:', this.nextId);
+  console.log('[9] SELECTED TAGS:', this.selectedTags);
+
+  console.groupEnd();
+}
+
+
 
   ngOnDestroy(): void {
     if (typeof document !== 'undefined') {
@@ -733,11 +854,9 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
 
     this.releaseThumbnailPreview();
 
-    for (const url of this.blockImagePreviewUrls.values()) {
-      URL.revokeObjectURL(url);
+    for (const blockId of this.blockImagePreviewUrls.keys()) {
+      this.releaseBlockImagePreview(blockId);
     }
-
-    this.blockImagePreviewUrls.clear();
   }
 
   // =====================================================
@@ -830,9 +949,7 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
       ? null
       : id;
 
-    // this.clearFieldError('categoryId');
-    // this.clearFieldError('category_id');
-    this.clearApiErrors()
+    this.clearApiErrors();
   }
 
   // =====================================================
@@ -876,6 +993,7 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
       return value.substring(0, 10);
     }
 
+    // Đã sửa regex ngày/tháng/năm.
     const match = value.match(
       /^(\d{2})[/-](\d{2})[/-](\d{4})$/,
     );
@@ -921,6 +1039,8 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
         id: this.nextId++,
         type,
         content: '',
+        imageFile: null,
+        imagePreview: '',
       },
     ];
 
@@ -1143,30 +1263,19 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
       return;
     }
 
-    // Backend NestJS chịu trách nhiệm chuẩn hóa HTML.
     block.content = content;
-
-    const index = this.blocks.findIndex(
-      (item) => item.id === block.id,
-    );
-
-    // if (index >= 0) {
-    //   this.clearFieldError(
-    //     `contentBlocks[${index}].content`,
-    //   );
-
-    //   this.clearFieldError(
-    //     `contentBlocks.${index}.content`,
-    //   );
-    // }
-      this.clearApiErrors()
+    this.clearApiErrors();
   }
 
   deleteBlock(id: number): void {
-    this.clearApiErrors()
     if (this.viewOnly) {
       return;
     }
+
+    this.clearApiErrors();
+
+    // Giải phóng object URL nếu block có ảnh mới.
+    this.releaseBlockImagePreview(id);
 
     this.blocks = this.blocks.filter(
       (block) => block.id !== id,
@@ -1174,10 +1283,11 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
   }
 
   moveBlock(index: number, direction: -1 | 1): void {
-    this.clearApiErrors()
     if (this.viewOnly) {
       return;
     }
+
+    this.clearApiErrors();
 
     const target = index + direction;
 
@@ -1200,18 +1310,9 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
   // =====================================================
 
   saveArticle(status?: string): void {
-    // Xóa lỗi của lần gửi trước.
     this.clearApiErrors();
 
-    // 1. Kiểm tra tiêu đề.
     const title = this.form.title.trim();
-
-    // if (!title) {
-    //   this.tab = 'basic';
-    //   return;
-    // }
-
-    // 2. Chuyển categoryId thành number.
     const rawCategoryId = this.form.category_id;
 
     const categoryId =
@@ -1229,7 +1330,6 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
       return;
     }
 
-    // 3. Kiểm tra trạng thái.
     const allowedStatuses = [
       'draft',
       'submitted',
@@ -1249,7 +1349,6 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
       ? (requestedStatus as AllowedStatus)
       : 'draft';
 
-    // 4. Tạo slug từ tiêu đề.
     const slug = title
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -1260,8 +1359,7 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '');
 
-    // 5. Nội dung block.
-    // Backend chịu trách nhiệm chuẩn hóa HTML.
+    // CONTENT BLOCKS
     const contentBlocks: import(
       '../../../shared/models/common/common'
     ).NewsContentBlockInput[] = this.blocks.map(
@@ -1272,7 +1370,9 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
       }),
     );
 
-    // 6. Ảnh trong các block.
+    // BLOCK IMAGES
+    // Chỉ lấy những block có File mới được chọn.
+    // Ảnh cũ từ database không có imageFile nên không upload lại.
     const blockImages = this.blocks
       .map((block, index) => ({
         position: index + 1,
@@ -1283,33 +1383,20 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
           item.file instanceof File,
       );
 
-    // 7. Tag IDs.
     const tagIds: number[] = this.selectedTags
       .map((id) => Number(id))
       .filter(
         (id) => Number.isInteger(id) && id > 0,
       );
 
-    // 8. Thumbnail.
     const thumbnail = this.form.thumbnail.trim() || null;
 
-    // // 9. Author ID.
-    // const authorId = String(
-    //   this.form.author_id || this.currentUser?.id || '',
-    // ).trim();
-
-    // if (!authorId) {
-    //   return;
-    // }
-
-    // 10. Reviewer ID.
     const reviewerId =
       this.form.reviewer_id == null ||
       String(this.form.reviewer_id).trim() === ''
         ? null
         : String(this.form.reviewer_id).trim();
 
-    // 11. Views.
     const parsedViews = Number(this.form.views ?? 0);
 
     const views =
@@ -1317,32 +1404,26 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
         ? parsedViews
         : 0;
 
-    // 12. Published date.
     const publishedAt = this.form.published_at
       ? new Date(this.form.published_at).toISOString()
       : null;
 
-    // 13. Scheduled date.
     const scheduledAt =
       newsStatus === 'scheduled' ? publishedAt : null;
 
-    // 14. Notes.
     const editorNote = this.form.editor_note.trim() || null;
 
     const requirementNote =
       this.form.requirement_note.trim() || null;
 
-    // 15. Review score.
     const reviewScore =
       this.form.review_score == null ||
       String(this.form.review_score).trim() === ''
         ? null
         : Number(this.form.review_score);
 
-    // 16. News ID.
     const newsId = String(this.form.news_id ?? '').trim();
 
-    // 17. Dữ liệu chung.
     const commonFields = {
       title,
       slug,
@@ -1354,11 +1435,23 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
       reviewScore,
     };
 
-    // 18. Update.
+    console.group(
+      '%c[NEWS EDITOR] SAVE ARTICLE',
+      'color: #ff5c00; font-weight: bold;',
+    );
+
+    console.log('Content blocks:', contentBlocks);
+    console.log('New block images:', blockImages);
+    console.log(
+      'Old images are preserved in content and are not uploaded again.',
+    );
+
+    console.groupEnd();
+
+    // UPDATE
     if (newsId !== '' && newsId !== '0') {
       const dto: UpdateNewsDto = {
         ...commonFields,
-        // authorId,
         reviewerId,
         views,
         publishedAt,
@@ -1379,10 +1472,9 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
       return;
     }
 
-    // 19. Create.
+    // CREATE
     const dto: CreateNewsDto = {
       ...commonFields,
-      // authorId,
       reviewerId,
       views,
       publishedAt,
@@ -1411,13 +1503,7 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
   // =====================================================
   // WORKFLOW
   // =====================================================
-//  unsubmitNews(): void {
-//     this.store.dispatch(
-//       NewsActions.unsubmitNews({
-//         id: String(this.form.news_id),
-//       }),
-//     );
-//   }
+
   handleAction(action: NewsAction): void {
     switch (action) {
       case 'edit':
@@ -1503,35 +1589,36 @@ console.group('%c[NEWS EDITOR] INITIALIZE FORM', 'color: #ff5c00; font-weight: b
     }
   }
 
-confirmRequire(): void {
-  const note = this.requiredNote.trim();
+  confirmRequire(): void {
+    const note = this.requiredNote.trim();
 
-  if (!note) {
-    return;
+    if (!note) {
+      return;
+    }
+
+    this.form.requirement_note = note;
+
+    this.saveArticle('returned');
   }
 
-  this.form.requirement_note = note;
+  confirmReturn(): void {
+    const note = this.editorNote.trim();
 
-  this.saveArticle('returned');
-}
-confirmReturn(): void {
-  const note = this.editorNote.trim();
+    this.form.editor_note = note;
 
-  this.form.editor_note = note;
-
-  this.saveArticle('returned');
-}
-
-confirmSchedule(): void {
-  if (!this.scheduleDate || !this.scheduleTime) {
-    return;
+    this.saveArticle('returned');
   }
 
-  this.form.published_at =
-    `${this.scheduleDate}T${this.scheduleTime}:00`;
+  confirmSchedule(): void {
+    if (!this.scheduleDate || !this.scheduleTime) {
+      return;
+    }
 
-  this.saveArticle('scheduled');
-}
+    this.form.published_at =
+      `${this.scheduleDate}T${this.scheduleTime}:00`;
+
+    this.saveArticle('scheduled');
+  }
 
   // =====================================================
   // TAB SCROLL
@@ -1629,8 +1716,7 @@ confirmSchedule(): void {
       return;
     }
 
-    // this.clearFieldError('thumbnail');
-  this.clearApiErrors()
+    this.clearApiErrors();
     this.releaseThumbnailPreview();
 
     this.selectedThumbnail = file;
@@ -1644,8 +1730,8 @@ confirmSchedule(): void {
     this.form.thumbnail = '';
     this.thumbnailError = '';
 
-    // this.clearFieldError('thumbnail');
-  this.clearApiErrors()
+    this.clearApiErrors();
+
     if (input) {
       input.value = '';
     }

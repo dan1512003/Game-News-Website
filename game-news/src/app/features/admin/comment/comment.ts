@@ -252,33 +252,33 @@ export class Comment implements OnInit {
   // TABS
   // ==========================================================
 
-  readonly TABS: {
-    key: TabKey;
-    label: string;
-    color: string;
-  }[] = [
-    {
-      key: 'all',
-      label: 'Tất cả',
-      color: '#6b6560',
-    },
-    {
-      key: 'pending',
-      label: 'Chưa kiểm tra',
-      color: '#f59e0b',
-    },
-    {
-      key: 'approved',
-      label: 'Hợp lệ',
-      color: '#22c55e',
-    },
-    {
-      key: 'spam',
-      label: 'Không hợp lệ',
-      color: '#ef4444',
-    },
-  ];
-
+ readonly TABS: {
+  key: TabKey;
+  label: string;
+  color: string;
+}[] = [
+  {
+    key: 'all',
+    label: 'Tất cả',
+    color: '#ff5c00',
+  },
+  {
+    key: 'pending',
+    label: 'Chưa kiểm tra',
+    color: '#f59e0b',
+  },
+  {
+    key: 'approved',
+    label: 'Hợp lệ',
+    color: '#22c55e',
+  },
+  {
+    key: 'spam',
+    label: 'Không hợp lệ',
+    color: '#ef4444',
+  },
+];
+hoveredTab: TabKey | null = null;
   readonly STATUS_LABEL: Record<CommentStatus, string> = {
     pending: 'Chưa kiểm tra',
     approved: 'Hợp lệ',
@@ -1045,6 +1045,14 @@ readonly paginationItems = computed<(number | 'dots')[]>(() => {
     );
   }
 
+
+  setHoveredTab(key: TabKey | null): void {
+  this.hoveredTab = key;
+}
+
+isTabHovered(key: TabKey): boolean {
+  return this.hoveredTab === key;
+}
   getArticleBlocks(
     newsId: string | number,
   ): NewsContentBlock[] {
@@ -1112,7 +1120,7 @@ readonly paginationItems = computed<(number | 'dots')[]>(() => {
   // IMAGE URL
   // ==========================================================
 
-  private readonly API_URL = 'http://localhost:3001';
+  private readonly API_URL = 'http://localhost:3002';
 
   getThumbnailUrl(
     thumbnail: string | null | undefined,

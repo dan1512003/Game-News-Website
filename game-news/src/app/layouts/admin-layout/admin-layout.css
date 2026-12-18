@@ -1,17 +1,17 @@
+
 .layout {
   display: flex;
   min-height: 100vh;
   padding: 0;
-  background-color: #0A0A0A;
+  background-color: var(--app-bg, #080808);
+  color: var(--app-text, #f0ede8);
 }
 
 .sidebar {
   width: 224px;
   flex: 0 0 224px;
-background-color: transparent;
-
-  color: #fff;
-
+  background-color: transparent;
+  color: var(--app-text, #f0ede8);
   min-height: 100vh;
 }
 
@@ -19,28 +19,26 @@ background-color: transparent;
   flex: 1;
   min-width: 0;
   min-height: 100vh;
-
   display: flex;
   flex-direction: column;
+  background-color: var(--app-bg, #080808);
 }
 
 .header {
   flex: 0 0 auto;
-
-background-color: transparent;
-border: none;
+  background-color: var(--app-bg, #080808);
+  border-bottom: 1px solid var(--app-border, #3a3a3a);
 }
 
 .content {
   flex: 1;
   min-width: 0;
-color: #fff;
-background-color: transparent;
- 
-
+  color: var(--app-text, #f0ede8);
+  background-color: var(--app-bg, #080808);
 }
+
 @media (max-width: 1024px) {
-    .sidebar {
-      display: none;
-    }
+  .sidebar {
+    display: none;
+  }
 }

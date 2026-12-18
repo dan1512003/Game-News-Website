@@ -6,12 +6,22 @@
 
   --orange: #ff5c00;
   --orange-hover: #e05200;
-  --text: #f0ede8;
-  --muted: #6b6560;
-  --border: #1e1e1e;
-  --bg: #080808;
+
+  --bg: var(--app-bg, #080808);
+  --surface: var(--app-bg-secondary, #0d0d0d);
+  --surface-2: var(--app-surface, #111111);
+
+  --text: var(--app-text, #f0ede8);
+  --text-soft: var(--app-text, #c8c0b8);
+  --muted: var(--app-text-muted, #6b6560);
+  --muted-2: var(--app-text-muted, #8a8179);
+
+  --border: var(--app-border, #1e1e1e);
+  --border-soft: var(--app-border, #1a1a1a);
+  --border-light: var(--app-border, #242424);
 
   color: var(--text);
+  background: var(--bg);
   font-family: Arial, Helvetica, sans-serif;
 }
 
@@ -45,8 +55,11 @@ input:disabled {
   overflow-x: hidden;
   padding: 24px;
   margin: 0 auto;
+  background: var(--bg);
+  color: var(--text);
   scrollbar-width: thin;
-  scrollbar-color: #393027 transparent;
+  scrollbar-color: var(--border-light) transparent;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .profile-page::-webkit-scrollbar {
@@ -54,7 +67,7 @@ input:disabled {
 }
 
 .profile-page::-webkit-scrollbar-thumb {
-  background: #393027;
+  background: var(--border-light);
   border-radius: 10px;
 }
 
@@ -124,7 +137,8 @@ input:disabled {
 .panel {
   min-width: 0;
   border: 1px solid var(--border);
-  background: #0d0d0d;
+  background: var(--surface);
+  color: var(--text);
 }
 
 /* ==============================
@@ -169,7 +183,7 @@ input:disabled {
   gap: 16px;
   margin-top: 20px;
   padding-top: 20px;
-  border-top: 1px solid #1a1a1a;
+  border-top: 1px solid var(--border-soft);
 }
 
 .meta-row {
@@ -180,7 +194,7 @@ input:disabled {
 }
 
 .meta-row > span:first-child {
-  color: #8a8179;
+  color: var(--muted-2);
   font-size: 11px;
 }
 
@@ -193,7 +207,7 @@ input:disabled {
 }
 
 .joined-date {
-  color: #a8a29e;
+  color: var(--muted);
   font-family: monospace;
   font-size: 10px;
   text-align: right;
@@ -225,7 +239,7 @@ input:disabled {
 
 .panel-header {
   padding: 18px 24px;
-  border-bottom: 1px solid #1a1a1a;
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .panel-header h2,
@@ -239,7 +253,7 @@ input:disabled {
 .panel-header p,
 .security-info p {
   margin: 6px 0 0;
-  color: #8a8179;
+  color: var(--muted-2);
   font-size: 12px;
   line-height: 1.7;
 }
@@ -270,13 +284,13 @@ input:disabled {
   width: 100%;
   min-width: 0;
   padding: 12px 16px;
-  border: 1px solid #242424;
+  border: 1px solid var(--border-light);
   border-radius: 0;
   outline: none;
   background: var(--bg);
   color: var(--text);
   font-size: 14px;
-  transition: border-color 0.2s;
+  transition: border-color 0.2s, background-color 0.2s;
 }
 
 .form-group > input:focus,
@@ -285,16 +299,16 @@ input:disabled {
 }
 
 .form-group input.invalid {
-  border-color: #991b1b;
+  border-color: #dc2626;
 }
 
 .form-group input::placeholder {
-  color: #6b6560;
+  color: var(--muted);
 }
 
 .field-error {
   margin: 7px 0 0;
-  color: #f87171;
+  color: #dc2626;
   font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -303,9 +317,9 @@ input:disabled {
 .success-message {
   margin: 0;
   padding: 12px 16px;
-  border: 1px solid rgb(22 101 52 / 50%);
-  background: rgb(20 83 45 / 20%);
-  color: #4ade80;
+  border: 1px solid rgb(22 163 74 / 30%);
+  background: rgb(22 163 74 / 8%);
+  color: #16a34a;
   font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -360,15 +374,16 @@ input:disabled {
 
 .cancel-button {
   padding: 12px 20px;
-  border: 1px solid #393027;
-  background: transparent;
-  color: #a8a29e;
+  border: 1px solid var(--border-light);
+  background: var(--surface);
+  color: var(--muted);
   font-size: 12px;
-  transition: border-color 0.2s;
+  transition: border-color 0.2s, color 0.2s;
 }
 
 .cancel-button:hover:not(:disabled) {
-  border-color: #6b6560;
+  border-color: var(--muted);
+  color: var(--text);
 }
 
 /* ==============================
@@ -412,7 +427,7 @@ input:disabled {
   justify-content: center;
   padding: 20px;
   overflow-y: auto;
-  background: rgb(0 0 0 / 80%);
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
 }
@@ -432,10 +447,10 @@ input:disabled {
   margin: auto;
   overflow-x: hidden;
   overflow-y: auto;
-  border: 1px solid #393027;
-  background: #0d0d0d;
+  border: 1px solid var(--border-light);
+  background: var(--surface);
   color: var(--text);
-  box-shadow: 0 24px 70px rgb(0 0 0 / 65%);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 20%);
   animation: modal-appear 0.18s ease-out;
 }
 
@@ -458,7 +473,7 @@ input:disabled {
   gap: 16px;
   padding: 20px 24px;
   border-bottom: 1px solid var(--border);
-  background: #0d0d0d;
+  background: var(--surface);
 }
 
 .modal-header h2 {
@@ -472,7 +487,7 @@ input:disabled {
 
 .modal-subtitle {
   margin: 6px 0 0;
-  color: #a8a29e;
+  color: var(--muted);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -482,7 +497,7 @@ input:disabled {
   padding: 0 4px;
   border: 0;
   background: transparent;
-  color: #a8a29e;
+  color: var(--muted);
   font-size: 28px;
   line-height: 1;
   transition: color 0.2s;
@@ -497,7 +512,7 @@ input:disabled {
   flex-direction: column;
   gap: 18px;
   padding: 24px;
-  background: #0d0d0d;
+  background: var(--surface);
 }
 
 /* ==============================
@@ -507,7 +522,7 @@ input:disabled {
 .password-input {
   display: flex;
   align-items: stretch;
-  border: 1px solid #242424;
+  border: 1px solid var(--border-light);
   background: var(--bg);
 }
 
@@ -531,7 +546,7 @@ input:disabled {
   padding: 0 12px;
   border: 0;
   background: transparent;
-  color: #a8a29e;
+  color: var(--muted);
   font-size: 11px;
 }
 
@@ -545,8 +560,9 @@ input:disabled {
 
 .message-box {
   padding: 12px;
-  border: 1px solid rgb(153 27 27 / 50%);
-  background: rgb(127 29 29 / 20%);
+  border: 1px solid rgb(220 38 38 / 30%);
+  background: rgb(220 38 38 / 8%);
+  color: #dc2626;
 }
 
 .forgot-password {
@@ -585,6 +601,8 @@ input:disabled {
   width: 100%;
   min-height: calc(100vh - 70px);
   padding: 32px 20px;
+  background: var(--bg);
+  color: var(--text);
   text-align: center;
 }
 
@@ -607,12 +625,11 @@ input:disabled {
 .error-message {
   max-width: 500px;
   margin: 12px 0 24px;
-  color: #a8a29e;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
-
 
 /* ==============================
    FOCUS
@@ -624,6 +641,10 @@ a:focus-visible {
   outline-offset: 3px;
 }
 
+/* ==============================
+   LOADING STATE
+================================ */
+
 .news-page-state {
   min-height: 100vh;
   display: flex;
@@ -631,21 +652,21 @@ a:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 16px;
-  background: #080808;
-  color: #f0ede8;
+  background: var(--bg);
+  color: var(--text);
 }
 
 .news-page-state p {
   margin: 0;
-  color: #8a8580;
+  color: var(--muted-2);
   font-size: 14px;
 }
 
 .news-loading-spinner {
   width: 34px;
   height: 34px;
-  border: 3px solid #292929;
-  border-top-color: #ff5c00;
+  border: 3px solid var(--border-light);
+  border-top-color: var(--orange);
   border-radius: 50%;
   animation: profileSpinner 0.75s linear infinite;
 }
@@ -655,6 +676,7 @@ a:focus-visible {
     transform: rotate(360deg);
   }
 }
+
 /* ==============================
    RESPONSIVE TABLET
 ================================ */

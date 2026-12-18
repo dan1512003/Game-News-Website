@@ -4,14 +4,14 @@
   display: block;
 
   --orange: #ff5c00;
-  --bg: #080808;
-  --surface: #101010;
-  --surface-2: #151515;
-  --border: #1c1c1c;
+  --bg: var(--app-bg);
+  --surface: var(--app-surface);
+  --surface-2: var(--app-bg-secondary);
+  --border: var(--app-border);
 
-  --text: #f0ede8;
-  --muted: #8b8580;
-  --muted-dark: #4a4540;
+  --text: var(--app-text);
+  --muted: var(--app-text-muted);
+  --muted-dark: var(--app-text-muted);
 
   --font-display:
     Arial,
@@ -264,7 +264,7 @@
     0 0 16px;
 
   color:
-    #c8c0b8;
+    var(--muted);
 
   font-size: 14px;
 
@@ -280,7 +280,7 @@
   gap: 12px;
 
   color:
-    #6b6560;
+    var(--muted);
 
   font-family:
     var(--font-mono);
@@ -431,7 +431,7 @@
 
 .secondary-content span {
   color:
-    #6b6560;
+    var(--muted);
 
   font-family:
     var(--font-mono);
@@ -503,13 +503,13 @@
   height: 1px;
 
   background:
-    #1a1a1a;
+    var(--border);
 }
 
 
 .latest-header time {
   color:
-    #4a4540;
+    var(--muted);
 
   font-family:
     var(--font-mono);
@@ -579,7 +579,7 @@
 
 .news-card:hover {
   border-color:
-    #333;
+    var(--app-text-muted);
 
   transform:
     translateY(-3px);
@@ -677,7 +677,7 @@
     8px;
 
   color:
-    #6b6560;
+    var(--muted);
 
   font-family:
     var(--font-mono);
@@ -718,7 +718,7 @@
     0 0 14px;
 
   color:
-    #8b8580;
+    var(--muted);
 
   font-size: 13px;
 
@@ -751,7 +751,7 @@
     1px solid var(--border);
 
   color:
-    #5d5752;
+    var(--muted);
 
   font-family:
     var(--font-mono);
@@ -786,7 +786,7 @@
     var(--surface);
 
   color:
-    #888;
+    var(--text);
 
   cursor: pointer;
 
@@ -848,11 +848,12 @@
     28px;
 
   background:
-    #111;
+    var(--surface);
 
   border:
     1px solid var(--border);
-      margin:
+
+  margin:
     32px 0;
 }
 
@@ -896,7 +897,7 @@
   margin: 0;
 
   color:
-    #777;
+    var(--muted);
 
   font-size: 13px;
 }
@@ -919,13 +920,13 @@
   outline: none;
 
   border:
-    1px solid #292929;
+    1px solid var(--border);
 
   background:
-    #080808;
+    var(--bg);
 
   color:
-    white;
+    var(--text);
 
   font-size: 13px;
 }
@@ -1062,7 +1063,7 @@
   overflow: hidden;
 
   background:
-    #111;
+    var(--surface);
 }
 
 
@@ -1112,7 +1113,7 @@
     0 0 5px;
 
   color:
-    #ddd;
+    var(--text);
 
   font-family:
     var(--font-display);
@@ -1127,7 +1128,7 @@
 
 .trending-content small {
   color:
-    #555;
+    var(--muted);
 
   font-family:
     var(--font-mono);
@@ -1422,7 +1423,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #777;
+  color: var(--muted);
   font-family: var(--font-mono);
   font-size: 12px;
   user-select: none;

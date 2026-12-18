@@ -1,53 +1,46 @@
 
-
 :host {
-  --bg: #080808;
-  --panel: #0a0a0a;
-  --input: #0d0d0d;
+  display: block;
+  min-height: 100vh;
+
+  --bg: var(--app-bg, #080808);
+  --panel: var(--app-bg-secondary, #0d0d0d);
+  --input: var(--app-surface, #111111);
 
   --orange: #ff5c00;
   --orange-hover: #e05200;
   --orange-light: #ff8c00;
 
-  --white: #f0ede8;
-  --text: #c8c0b8;
+  --white: var(--app-text, #f0ede8);
+  --text: var(--app-text, #f0ede8);
 
-  --gray: #6b6560;
-  --gray-dark: #4a4540;
-  --gray-darker: #3a3530;
+  --gray: var(--app-text-muted, #6b6560);
+  --gray-dark: var(--app-text-muted, #6b6560);
+  --gray-darker: var(--app-text-muted, #6b6560);
 
-  --border: #1e1e1e;
-  --border-dark: #141414;
+  --border: var(--app-border, #3a3a3a);
+  --border-dark: var(--app-border, #3a3a3a);
 
   --danger: #f87171;
   --danger-border: #991b1b;
 
   --strength-color: #ff5c00;
-
-  display: block;
-  min-height: 100vh;
 }
-
-
-
 
 * {
   box-sizing: border-box;
 }
 
-
-
+/* ==========================================
+   REGISTER PAGE
+========================================== */
 
 .register-page {
   min-height: 100vh;
-
   display: flex;
-
   background: var(--bg);
-
   color: var(--white);
 }
-
 
 /* ==========================================
    LEFT BRANDING PANEL
@@ -55,24 +48,15 @@
 
 .branding-panel {
   display: none;
-
   width: 45%;
-
   padding: 48px;
-
   background: var(--panel);
-
-  border-right: 1px solid #121212;
-
+  border-right: 1px solid var(--border);
   position: relative;
-
   overflow: hidden;
-
   flex-direction: column;
-
   justify-content: space-between;
 }
-
 
 /* ==========================================
    BACKGROUND GLOW
@@ -80,11 +64,8 @@
 
 .branding-glow {
   position: absolute;
-
   inset: 0;
-
   opacity: 0.05;
-
   pointer-events: none;
 
   background:
@@ -95,65 +76,45 @@
     );
 }
 
-
 /* ==========================================
    LOGO
 ========================================== */
 
 .logo-link {
   display: flex;
-
   align-items: center;
-
   gap: 12px;
-
   text-decoration: none;
-
   position: relative;
-
   z-index: 2;
 }
-
 
 .logo-box {
   width: 36px;
   height: 36px;
-
   display: flex;
-
   align-items: center;
   justify-content: center;
-
   background: var(--orange);
 }
 
-
 .logo-g {
-  color: white;
-
+  color: #ffffff;
   font-family: var(--font-display), sans-serif;
-
   font-size: 18px;
-
   font-weight: 900;
 }
-
 
 .logo-text {
   color: var(--white);
-
   font-family: var(--font-display), sans-serif;
-
   font-size: 22px;
-
   font-weight: 900;
 }
-
 
 .logo-text span {
   color: var(--orange);
 }
-
 
 /* ==========================================
    HERO
@@ -161,43 +122,29 @@
 
 .hero-content {
   position: relative;
-
   z-index: 2;
 }
 
-
 .hero-title {
   margin: 0;
-
   color: var(--white);
-
   font-family: var(--font-display), sans-serif;
-
   font-size: 44px;
-
   font-weight: 900;
-
   line-height: 1.1;
 }
-
 
 .hero-title span {
   color: var(--orange);
 }
 
-
 .hero-description {
   max-width: 300px;
-
   margin: 20px 0 0;
-
   color: var(--gray);
-
   font-size: 14px;
-
   line-height: 1.7;
 }
-
 
 /* ==========================================
    FEATURES
@@ -205,49 +152,33 @@
 
 .features {
   display: flex;
-
   flex-direction: column;
-
   gap: 12px;
-
   margin-top: 32px;
 }
 
-
 .feature-item {
   display: flex;
-
   align-items: center;
-
   gap: 12px;
 }
-
 
 .feature-icon {
   width: 32px;
   height: 32px;
-
   display: flex;
-
   align-items: center;
   justify-content: center;
-
   background: rgba(255, 92, 0, 0.1);
-
   border: 1px solid rgba(255, 92, 0, 0.2);
-
   font-size: 16px;
-
   flex-shrink: 0;
 }
 
-
 .feature-text {
   color: var(--gray);
-
   font-size: 13px;
 }
-
 
 /* ==========================================
    COPYRIGHT
@@ -255,18 +186,12 @@
 
 .copyright {
   margin: 0;
-
-  color: #2a2520;
-
+  color: var(--gray-dark);
   font-family: var(--font-mono), monospace;
-
   font-size: 10px;
-
   position: relative;
-
   z-index: 2;
 }
-
 
 /* ==========================================
    RIGHT FORM PANEL
@@ -274,22 +199,14 @@
 
 .form-panel {
   flex: 1;
-
   min-height: 100vh;
-
   display: flex;
-
   flex-direction: column;
-
   align-items: center;
-
   justify-content: center;
-
   padding: 40px;
-
   overflow-y: auto;
 }
-
 
 /* ==========================================
    MOBILE LOGO
@@ -297,56 +214,38 @@
 
 .mobile-logo {
   display: flex;
-
   align-items: center;
-
   gap: 8px;
-
   margin-bottom: 32px;
-
   text-decoration: none;
 }
-
 
 .mobile-logo-box {
   width: 32px;
   height: 32px;
-
   display: flex;
-
   align-items: center;
   justify-content: center;
-
   background: var(--orange);
 }
 
-
 .mobile-logo-box span {
-  color: white;
-
+  color: #ffffff;
   font-family: var(--font-display), sans-serif;
-
   font-size: 16px;
-
   font-weight: 900;
 }
-
 
 .mobile-logo-text {
   color: var(--white);
-
   font-family: var(--font-display), sans-serif;
-
   font-size: 20px;
-
   font-weight: 900;
 }
-
 
 .mobile-logo-text span {
   color: var(--orange);
 }
-
 
 /* ==========================================
    FORM CONTAINER
@@ -354,10 +253,8 @@
 
 .form-container {
   width: 100%;
-
   max-width: 380px;
 }
-
 
 /* ==========================================
    TITLE
@@ -365,43 +262,29 @@
 
 .form-title {
   margin: 0 0 4px;
-
   color: var(--white);
-
   font-family: var(--font-display), sans-serif;
-
   font-size: 28px;
-
   font-weight: 900;
-
   line-height: 1.2;
 }
 
-
 .login-text {
   margin: 0 0 28px;
-
   color: var(--gray-dark);
-
   font-size: 14px;
 }
 
-
 .orange-link {
   color: var(--orange);
-
   font-weight: 600;
-
   text-decoration: none;
-
   transition: color 0.2s ease;
 }
-
 
 .orange-link:hover {
   color: var(--orange-light);
 }
-
 
 /* ==========================================
    FORM
@@ -409,34 +292,23 @@
 
 .register-form {
   display: flex;
-
   flex-direction: column;
-
   gap: 16px;
 }
-
 
 .form-group {
   width: 100%;
 }
 
-
 .form-group label {
   display: block;
-
   margin-bottom: 8px;
-
   color: var(--gray-dark);
-
   font-family: var(--font-mono), monospace;
-
   font-size: 10px;
-
   text-transform: uppercase;
-
   letter-spacing: 0.12em;
 }
-
 
 /* ==========================================
    INPUT
@@ -446,17 +318,11 @@
 .form-group input[type="email"],
 .form-group input[type="password"] {
   width: 100%;
-
   padding: 12px 16px;
-
   background: var(--input);
-
   border: 1px solid var(--border);
-
   outline: none;
-
   color: var(--white);
-
   font-size: 14px;
 
   transition:
@@ -464,26 +330,22 @@
     background 0.2s ease;
 }
 
-
 .form-group input::placeholder {
-  color: #2a2520;
+  color: var(--gray);
+  opacity: 0.7;
 }
-
 
 .form-group input:focus {
   border-color: var(--orange);
 }
 
-
 .form-group input.input-error {
   border-color: var(--danger-border);
 }
 
-
 .form-group input.input-error:focus {
   border-color: #ef4444;
 }
-
 
 /* ==========================================
    PASSWORD
@@ -493,44 +355,29 @@
   position: relative;
 }
 
-
 .password-wrapper input {
   padding-right: 48px !important;
 }
 
-
 .password-toggle {
   position: absolute;
-
   right: 12px;
-
   top: 50%;
-
   transform: translateY(-50%);
-
   display: flex;
-
   align-items: center;
   justify-content: center;
-
   padding: 4px;
-
   border: none;
-
   background: transparent;
-
-  color: #3a3530;
-
+  color: var(--gray);
   cursor: pointer;
-
   transition: color 0.2s ease;
 }
 
-
 .password-toggle:hover {
-  color: var(--gray);
+  color: var(--text);
 }
-
 
 /* ==========================================
    PASSWORD HELP
@@ -538,19 +385,14 @@
 
 .password-help {
   margin: 6px 0 0;
-
   color: var(--gray-dark);
-
   font-size: 12px;
-
   line-height: 1.4;
 }
-
 
 .password-help-error {
   color: var(--danger);
 }
-
 
 /* ==========================================
    PASSWORD STRENGTH
@@ -558,38 +400,25 @@
 
 .password-strength {
   display: flex;
-
   align-items: center;
-
   gap: 4px;
-
   margin-top: 8px;
 }
 
-
 .strength-bar {
   flex: 1;
-
   height: 4px;
-
   background: var(--border);
-
   transition: background 0.2s ease;
 }
 
-
 .strength-label {
   margin-left: 4px;
-
   color: var(--gray-dark);
-
   font-family: var(--font-mono), monospace;
-
   font-size: 9px;
-
   white-space: nowrap;
 }
-
 
 /* ==========================================
    FIELD ERROR
@@ -597,14 +426,10 @@
 
 .error-message {
   margin: 6px 0 0;
-
   color: var(--danger);
-
   font-size: 12px;
-
   line-height: 1.4;
 }
-
 
 /* ==========================================
    TERMS
@@ -612,59 +437,39 @@
 
 .terms-wrapper {
   display: flex;
-
   align-items: flex-start;
-
   gap: 8px;
-
   padding-top: 4px;
 }
-
 
 .terms-checkbox {
   width: 16px !important;
   height: 16px !important;
-
   padding: 0 !important;
-
   margin-top: 2px;
-
   flex-shrink: 0;
-
   accent-color: var(--orange);
-
   cursor: pointer;
 }
-
 
 .terms-label {
   color: var(--gray);
-
   font-size: 12px;
-
   line-height: 1.5;
-
   cursor: pointer;
 }
-
 
 .terms-link {
   color: var(--orange);
-
   cursor: pointer;
 }
 
-
 .terms-error {
   margin: -8px 0 0;
-
   color: var(--danger);
-
   font-size: 12px;
-
   line-height: 1.4;
 }
-
 
 /* ==========================================
    COMMON API ERROR
@@ -672,25 +477,15 @@
 
 .profile-error-state {
   display: flex;
-
   flex-direction: column;
-
   align-items: center;
-
   justify-content: center;
-
   width: 100%;
-
   min-height: 100vh;
-
   padding: 32px 20px;
-
   text-align: center;
-
   background: var(--bg);
-
 }
-
 
 /* ==========================================
    ERROR CODE
@@ -698,18 +493,12 @@
 
 .error-code {
   margin-bottom: 16px;
-
   color: var(--orange);
-
   font-family: monospace;
-
   font-size: clamp(48px, 8vw, 76px);
-
   font-weight: 900;
-
   line-height: 1;
 }
-
 
 /* ==========================================
    ERROR CONTENT
@@ -717,25 +506,17 @@
 
 .error-content {
   display: flex;
-
   flex-direction: column;
-
   align-items: center;
-
   width: 100%;
 }
 
-
 .profile-error-state h2 {
   margin: 0;
-
   color: var(--white);
-
   font-size: 22px;
-
   font-weight: 700;
 }
-
 
 /* ==========================================
    ERROR MESSAGE
@@ -743,45 +524,12 @@
 
 .error-message {
   max-width: 500px;
-
   margin: 12px 0 24px;
-
-  color: #a8a29e;
-
+  color: var(--gray);
   font-size: 13px;
-
   line-height: 1.7;
-
   overflow-wrap: anywhere;
 }
-
-
-/* ==========================================
-   RESPONSIVE
-========================================== */
-/* 
-@media (max-width: 480px) {
-
-  .profile-error-state {
-    padding: 24px 18px;
-  }
-
-  .error-code {
-    font-size: 56px;
-  }
-
-  .profile-error-state h2 {
-    font-size: 19px;
-  }
-
-  .error-message {
-    font-size: 12px;
-  }
-
-} */
-
-
-
 
 /* ==========================================
    REGISTER BUTTON
@@ -789,34 +537,20 @@
 
 .register-button {
   width: 100%;
-
   display: flex;
-
   align-items: center;
   justify-content: center;
-
   gap: 8px;
-
   margin-top: 8px;
-
   padding: 14px;
-
   border: none;
-
   background: var(--orange);
-
-  color: white;
-
+  color: #ffffff;
   font-family: var(--font-display), sans-serif;
-
   font-size: 13px;
-
   font-weight: 700;
-
   text-transform: uppercase;
-
   letter-spacing: 0.12em;
-
   cursor: pointer;
 
   transition:
@@ -824,18 +558,14 @@
     opacity 0.2s ease;
 }
 
-
 .register-button:hover:not(:disabled) {
   background: var(--orange-hover);
 }
 
-
 .register-button:disabled {
   opacity: 0.6;
-
   cursor: not-allowed;
 }
-
 
 /* ==========================================
    SPINNER
@@ -845,9 +575,7 @@
   animation: spin 0.8s linear infinite;
 }
 
-
 @keyframes spin {
-
   from {
     transform: rotate(0deg);
   }
@@ -855,82 +583,64 @@
   to {
     transform: rotate(360deg);
   }
-
 }
-
 
 /* ==========================================
    DESKTOP
 ========================================== */
 
 @media (min-width: 1024px) {
-
   .branding-panel {
     display: flex;
   }
 
-
   .mobile-logo {
     display: none;
   }
-
 }
-
 
 /* ==========================================
    TABLET
 ========================================== */
 
 @media (max-width: 1023px) {
-
   .form-panel {
     padding: 40px 24px;
   }
-
 }
-
 
 /* ==========================================
    MOBILE
 ========================================== */
 
 @media (max-width: 480px) {
-
   .form-panel {
     padding: 24px 20px;
   }
-
 
   .form-container {
     max-width: 100%;
   }
 
-
   .form-title {
     font-size: 28px;
   }
 
-
   .mobile-logo {
     margin-bottom: 28px;
   }
-
 }
-
 
 /* ==========================================
    SMALL MOBILE
 ========================================== */
 
 @media (max-width: 360px) {
-
   .form-panel {
     padding: 20px 16px;
   }
 
-
   .terms-label {
     font-size: 11px;
   }
-
 }

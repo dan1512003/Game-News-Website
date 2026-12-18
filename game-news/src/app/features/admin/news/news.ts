@@ -1813,16 +1813,17 @@ readonly paginationItems = computed<(number | 'dots')[]>(() => {
     );
   }
 
-  toEditorBlocks(
-    blocks: NewsContentBlock[] | null | undefined,
-  ): EditorBlock[] {
-    return (blocks ?? []).map((block, index) => ({
-      id: index + 1,
-      type: block.type as BlockType,
-      content: block.content ?? '',
-      imageFile: null,
-    }));
-  }
+toEditorBlocks(
+  blocks: NewsContentBlock[] | null | undefined,
+): EditorBlock[] {
+  return (blocks ?? []).map((block, index) => ({
+    id: Number(block.block_id ?? index + 1),
+    position: Number(block.position),
+    type: block.type as BlockType,
+    content: block.content ?? '',
+    imageFile: null,
+  }));
+}
 
   toInitialTagIds(
     newsTags: NewsData['news_tags'] | null | undefined,

@@ -1,3 +1,4 @@
+
 import {
   Component,
   OnInit,
@@ -14,6 +15,7 @@ import {
 
 import {
   Router,
+  NavigationEnd,
 } from '@angular/router';
 
 import {
@@ -25,8 +27,12 @@ import {
 } from '@ngrx/store';
 
 import {
-  DestroyRef as AngularDestroyRef,
-} from '@angular/core';
+  filter,
+} from 'rxjs';
+
+import {
+  takeUntilDestroyed,
+} from '@angular/core/rxjs-interop';
 
 import {
   AppState,
@@ -40,6 +46,14 @@ import * as NewsPublicActions
 
 import * as NewsPublicSelectors
   from '../../../store/news-public/store/news-public.selectors';
+
+import {
+  ThemeService,
+} from '../../../core/services/theme.service';
+
+import {
+  ActiveCategoryService,
+} from '../../../core/services/active-category.service';
 
 
 interface NavItem {
@@ -66,9 +80,22 @@ export class Header implements OnInit {
 
   private readonly platformId = inject(PLATFORM_ID);
 
+  private readonly destroyRef = inject(DestroyRef);
+
   private readonly isBrowser =
     isPlatformBrowser(this.platformId);
 
+  private readonly themeService = inject(ThemeService);
+
+  // ACTIVE CATEGORY SERVICE
+  private readonly activeCategoryService =
+    inject(ActiveCategoryService);
+
+  readonly activeCategory =
+    this.activeCategoryService.activeCategory;
+
+
+  // STORAGE KEYS
 
   private readonly MENU_NAVIGATION_KEY =
     'gamezone_mobile_menu_navigation';
@@ -118,36 +145,95 @@ export class Header implements OnInit {
   ];
 
 
+  // THEME
+
+  get isDarkMode(): boolean {
+    return this.themeService.isDarkMode();
+  }
+
+  toggleTheme(): void {
+    this.themeService.toggleTheme();
+  }
+
+
   // LIFECYCLE
 
   ngOnInit(): void {
     this.currentRoute = this.getCurrentRoute();
+
+    this.updateActiveCategory(this.currentRoute);
 
     this.restoreMenuNavigation();
 
     this.loadBreakingNewsIfPublic(
       this.currentRoute,
     );
+
+    this.router.events
+      .pipe(
+        filter(
+          (event): event is NavigationEnd =>
+            event instanceof NavigationEnd,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((event) => {
+        const newPath = this.normalizePath(
+          event.urlAfterRedirects,
+        );
+
+        this.currentRoute = newPath;
+
+        this.updateActiveCategory(newPath);
+      });
   }
 
+
+  // ROUTE HELPERS
 
   private getCurrentRoute(): string {
     const route = this.isBrowser
       ? window.location.pathname
       : this.router.url;
 
-    return route
+    return this.normalizePath(route);
+  }
+
+
+  private normalizePath(url: string): string {
+    return url
       .split('?')[0]
       .split('#')[0];
+  }
+
+
+  /**
+   * Kiểm tra URL có phải một danh mục trên menu hay không.
+   */
+  private isCategoryRoute(path: string): boolean {
+    return this.activeCategoryService.isCategoryRoute(
+      path,
+    );
+  }
+
+
+  /**
+   * Chỉ cập nhật khi truy cập danh mục.
+   * Các trang khác giữ nguyên danh mục trước đó.
+   */
+  private updateActiveCategory(path: string): void {
+    if (!this.isCategoryRoute(path)) {
+      return;
+    }
+
+    this.activeCategoryService.setActiveCategory(path);
   }
 
 
   // BREAKING NEWS
 
   private loadBreakingNewsIfPublic(url: string): void {
-    const normalizedUrl = url
-      .split('?')[0]
-      .split('#')[0];
+    const normalizedUrl = this.normalizePath(url);
 
     const isAdminRoute =
       normalizedUrl === '/admin' ||
@@ -242,7 +328,7 @@ export class Header implements OnInit {
         'true',
       );
     } catch {
-    
+
     }
   }
 
@@ -292,7 +378,6 @@ export class Header implements OnInit {
   }
 
 
- 
   @HostListener('window:load')
   onWindowLoad(): void {
     this.clearMenuNavigation();
@@ -339,7 +424,7 @@ export class Header implements OnInit {
           this.MENU_NAVIGATION_KEY,
         );
       } catch {
-   
+
       }
     }
   }
@@ -355,14 +440,11 @@ export class Header implements OnInit {
   isActive(path: string): boolean {
     const currentPath = this.currentRoute;
 
-    if (path === '/') {
-      return currentPath === '/';
+    if (this.isCategoryRoute(currentPath)) {
+      return currentPath === path;
     }
 
-    return (
-      currentPath === path ||
-      currentPath.startsWith(path + '/')
-    );
+    return this.activeCategory() === path;
   }
 
 }

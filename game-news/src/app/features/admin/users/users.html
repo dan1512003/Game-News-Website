@@ -333,11 +333,11 @@
           <span
             class="role-badge"
             [class.role-admin]="getRoleClass(user.role) === 'role-admin'"
-            [class.role-writer]="getRoleClass(user.role) === 'role-writer'"
+            [class.role-writer]="getRoleClass(user.role) === 'role-author'"
             [class.role-user]="getRoleClass(user.role) === 'role-user'"
             [class.role-editor]="getRoleClass(user.role) === 'role-editor'"
           >
-            {{ user.role }}
+            {{ user.role }} g
           </span>
 
         </td>
@@ -350,7 +350,7 @@
             class="status-badge"
             [class.status-active]="user.status === 'active'"
             [class.status-banned]="user.status === 'banned'"
-              [class.pending_verification]="user.status === 'pending_verification'"
+            [class.pending_verification]="user.status === 'pending_verification'"
           >
 
             @if (user.status === 'active') {

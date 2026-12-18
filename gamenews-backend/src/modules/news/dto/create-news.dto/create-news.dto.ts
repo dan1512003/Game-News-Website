@@ -28,7 +28,7 @@ export class CreateContentBlockDto {
   ])
   type: ContentBlockType;
 
-   @IsNotEmpty()
+  //  @IsNotEmpty()
   @IsString()
   content: string;
 

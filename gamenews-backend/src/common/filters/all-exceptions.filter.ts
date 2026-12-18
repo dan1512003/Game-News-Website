@@ -1,3 +1,4 @@
+
 import {
   ArgumentsHost,
   Catch,
@@ -84,8 +85,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
           const uploadError: UploadError = {
             uploadCode: String(body['uploadCode']),
+
             field: this.resolveUploadField(uploadField),
-            message: UPLOAD_ERROR_MESSAGE,
+
+            message:
+              typeof message === 'string'
+                ? message
+                : UPLOAD_ERROR_MESSAGE,
           };
 
           this.sendUploadError(
@@ -162,9 +168,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
       const responseBody: Record<string, unknown> = {
         statusCode: status,
-        message:
-          message ??
-          'An error occurred',
+        message: message ?? 'An error occurred',
         timestamp,
         path: request.url,
       };
@@ -226,12 +230,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     response.status(HttpStatus.BAD_REQUEST).json({
       statusCode: HttpStatus.BAD_REQUEST,
-      message: UPLOAD_ERROR_MESSAGE,
+      message: uploadError.message,
       uploadCode: uploadError.uploadCode,
       errors: [
         {
           field: uploadError.field,
-          messages: [UPLOAD_ERROR_MESSAGE],
+          messages: [uploadError.message],
         },
       ],
       timestamp,
@@ -253,28 +257,29 @@ export class AllExceptionsFilter implements ExceptionFilter {
     };
   }
 
-// 8. ÁNH XẠ TÊN FIELD
-// ==============================================
+  // ==============================================
+  // 8. ÁNH XẠ TÊN FIELD
+  // ==============================================
 
-private resolveUploadField(
-  field?: string,
-): string {
-  if (!field) {
-    return 'files';
+  private resolveUploadField(
+    field?: string,
+  ): string {
+    if (!field) {
+      return 'files';
+    }
+
+    if (field === 'file') {
+      return 'thumbnail';
+    }
+
+    const imageMatch = /^(image|video)_(\d+)$/.exec(field);
+
+    if (imageMatch) {
+      const index = Number(imageMatch[2]) - 1;
+
+      return `contentBlocks[${index}].content`;
+    }
+
+    return field;
   }
-
-  if (field === 'file') {
-    return 'thumbnail';
-  }
-
-  const imageMatch = /^image_(\d+)$/.exec(field);
-
-  if (imageMatch) {
-    const index = Number(imageMatch[1]) - 1;
-
-    return `contentBlocks[${index}].content`;
-  }
-
-  return field;
-}
 }
